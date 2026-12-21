@@ -9,6 +9,9 @@ let workspaceSlice = createSlice({
         workspaceLoading: false,
         hasFetchedWorkspaces: false,
 
+        // organization count :
+        organization_count: 0,
+
         // selected workspace :
         selected_workspace: typeof window !== "undefined" ? window.localStorage.getItem("selectedWorkspaceId") : null,
 
@@ -18,46 +21,35 @@ let workspaceSlice = createSlice({
         workspaceMembers: [], // all workspace_members data stored here [owner / member]
         workspaceMembersLoading: false,
         workspaceMembersCount: 0, // each workspace_members count
-        workspace_member_search: '',
-        workspace_member_sorting: '',
 
 
         //workspace invitation [pending invitation] [owner side]
         workspace_invitations: [], // pending invitations 
-        workspace_invitations_loading: false,
-        pending_invitation_search: '',
-        pending_invitation_sorting: '',
+        workspace_invitations_counts: {},
+        workspace_invitations_loading: true,
+
 
 
         //workspace join request [pending join request] [owner side]
         workspace_join_request: [],
         workspace_join_request_loading: false,
-        pending_join_request_search: '',
-        pending_join_request_sort: '',
 
 
         // all type invitation activity  [cancel, declined and expire invitation data] [owner side]
-        workspace_type_invitations: [],
-        workspace_type_invitations_loading: false,
-        type_invitation_search: '', //for search by name and email 
-        type_invitation: '', // types - cancelled, declined and expire invitation 
-        type_invitation_sorting: '', //sort
+        workspace_invitations_history: [],
+        workspace_invitations_history_loading: false,
 
 
         // all type join request [cancel, declined and expired join_request data] [owner side]
         workspace_type_join_request: [],
+        workspace_join_request_count: {},
         workspace_type_join_request_loding: false,
-        type_join_request_search: '',
-        type_join_request_sort: '',
 
 
 
         // user side :
         user_join_requests: [], // user send join req to other workspace , that request stored here
         user_join_request_loading: false,
-
-        search_user_join_request: '',
-        sort_user_join_request: '',
 
 
 
@@ -113,6 +105,10 @@ let workspaceSlice = createSlice({
         },
 
 
+        // workspace organization count :
+        set_organization_count : (state, action) => {
+            state.organization_count = action.payload
+        },
 
         // workspace activity :
         set_workspace_activity: (state, action) => {
@@ -136,14 +132,6 @@ let workspaceSlice = createSlice({
         },
 
 
-        set_workspace_member_search: (state, action) => {
-            state.workspace_member_search = action.payload
-        },
-        set_workspace_member_sorting: (state, action) => {
-            state.workspace_member_sorting = action.payload
-        },
-
-
 
 
         // workspace invitations [owner side]
@@ -153,20 +141,12 @@ let workspaceSlice = createSlice({
         set_workspace_invitations_loading: (state, action) => {
             state.workspace_invitations_loading = action.payload
         },
+        set_workspace_invitations_counts: (state, action) => {
+            state.workspace_invitations_counts = action.payload
+        },
 
         set_add_invitation: (state, action) => {
             state.workspace_invitations.unshift(action.payload)
-        },
-        decline_invitation: (state, action) => {
-            state.workspace_invitations = state.workspace_invitations.filter(req => req?._id !== action.payload?._id)
-        },
-
-
-        set_pending_invitation_search: (state, action) => {
-            state.pending_invitation_search = action.payload
-        },
-        set_pending_invitation_sorting: (state, action) => {
-            state.pending_invitation_sorting = action.payload
         },
 
 
@@ -181,6 +161,10 @@ let workspaceSlice = createSlice({
             state.workspace_join_request_loading = action.payload
         }, //set_add_invitation
 
+        set_workspace_join_request_count: (state, action) => {
+            state.workspace_join_request_count = action.payload
+        },
+
         accept_join_request: (state, action) => {
             state.workspace_join_request = state.workspace_join_request.filter((req) => req?._id !== action.payload?._id)
         },
@@ -188,28 +172,21 @@ let workspaceSlice = createSlice({
             state.workspace_join_request = state.workspace_join_request.filter((req) => req?._id !== action.payload?._id)
         },
 
-        set_pending_join_request_search: (state, action) => {
-            state.pending_join_request_search = action.payload
-        },
-        set_pending_join_request_sort: (state, action) => {
-            state.pending_join_request_sort = action.payload
-        },
-
 
 
 
         // type invitations [owner side]
-        set_workspace_type_invitations: (state, action) => {
-            state.workspace_type_invitations = action.payload || []
+        set_workspace_invitations_history: (state, action) => {
+            state.workspace_invitations_history = action.payload || []
         },
-        set_workspace_type_invitations_loading: (state, action) => {
-            state.workspace_type_invitations_loading = action.payload
+        set_workspace_invitations_history_loading: (state, action) => {
+            state.workspace_invitations_history_loading = action.payload
         },
         set_resend_workspace_invitation: (state, action) => { // re-send karne ke bad [workspace_type_invitations => type invitation ki array] invitation ko array se  nikal deta ha
             let payloadEmail = (action?.payload?.invitedEmail || '')?.trim().toLowerCase() // [workspace_type_invitations => store cancelled, declined and expired invitations]
             let payloadUserId = (action?.payload?.invitedUser?._id || '')?.toString()
 
-            state.workspace_type_invitations = state.workspace_type_invitations.filter(inv => {
+            state.workspace_invitations_history = state.workspace_invitations_history.filter(inv => {
                 let invEmail = (inv?.invitedEmail || inv?.invitedUser?.email || '')?.trim().toLowerCase()
                 let invUserId = (inv?.invitedUser?._id || inv?.invitedUser)?.toString()
 
@@ -221,30 +198,12 @@ let workspaceSlice = createSlice({
         },
 
 
-        set_type_invitation_search: (state, action) => { // types - cancelled, declined and expire invitation 
-            state.type_invitation_search = action.payload
-        },
-        set_type_invitation: (state, action) => { // to search by name and email
-            state.type_invitation = action.payload
-        },
-        set_type_invitation_sorting: (state, action) => { // sort
-            state.type_invitation_sorting = action.payload
-        },
-
-
-
         // type join requests [owner side]
         set_workspace_type_join_request: (state, action) => {
             state.workspace_type_join_request = action.payload
         },
         set_workspace_type_join_request_loding: (state, action) => {
             state.workspace_type_join_request_loding = action.payload
-        },
-        set_type_join_request_search: (state, action) => {
-            state.type_join_request_search = action.payload
-        },
-        set_type_join_request_sort: (state, action) => {
-            state.type_join_request_sort = action.payload
         },
 
 
@@ -255,13 +214,6 @@ let workspaceSlice = createSlice({
         },
         set_user_join_request_loading: (state, action) => {
             state.user_join_request_loading = action.payload
-        },
-
-        set_search_user_join_request: (state, action) => {
-            state.search_user_join_request = action.payload
-        },
-        set_sort_user_join_request: (state, action) => {
-            state.sort_user_join_request = action.payload
         },
 
         cancel_user_join_request: (state, action) => {
@@ -297,19 +249,18 @@ let workspaceSlice = createSlice({
     }
 })
 
-export let { setWorkspace, setWorkspaceLoading, setAddWorkspace, set_selected_workspace, update_workspace_data,
+export let { setWorkspace, setWorkspaceLoading, setAddWorkspace, set_selected_workspace, update_workspace_data, set_organization_count,
     set_workspace_activity, set_workspace_activity_loading,
-    setWorkspaceMembers, setWorkspaceMembersLoading, setWorkspaceMembersCount, set_workspace_member_search, set_workspace_member_sorting,
-    set_workspace_invitations, set_workspace_invitations_loading, set_add_invitation, decline_invitation, set_pending_invitation_search, set_pending_invitation_sorting,
-    set_type_invitation, set_type_invitation_search, set_type_invitation_sorting, set_resend_workspace_invitation,
-    set_workspace_join_request, set_workspace_join_request_loading, accept_join_request, decline_join_request, set_pending_join_request_search, set_pending_join_request_sort,
-    set_workspace_type_invitations, set_workspace_type_invitations_loading,
+    setWorkspaceMembers, setWorkspaceMembersLoading, setWorkspaceMembersCount,
+    set_workspace_invitations, set_workspace_invitations_loading, set_add_invitation, set_workspace_invitations_counts,
+    set_resend_workspace_invitation,
+    set_workspace_join_request, set_workspace_join_request_loading, accept_join_request, decline_join_request, set_workspace_join_request_count,
+    set_workspace_invitations_history, set_workspace_invitations_history_loading,
     set_workspace_type_join_request, set_workspace_type_join_request_loding,
-    set_type_join_request_search, set_type_join_request_sort,
 
 
     // user side reducers : 
-    set_user_join_requests, set_user_join_request_loading, set_search_user_join_request, set_sort_user_join_request, cancel_user_join_request,
+    set_user_join_requests, set_user_join_request_loading, cancel_user_join_request,
     set_user_type_join_request, set_user_type_join_request_loading, resend_user_join_request
 } = workspaceSlice.actions
 export default workspaceSlice.reducer

@@ -5,6 +5,8 @@ export const Activity_Action_Message = (item) => {
     let type = (item?.type || "").trim()
     let targetName = item?.targetUser?.name || item?.meta?.targetName
     let targetEmail = item?.targetUser?.email || item?.meta?.targetEmail
+    let meta = item?.meta || {}
+    
     
     let wsName = item?.workspace?.name || item?.meta?.workspaceName || item?.meta?.orgName || item?.workspaceName
 
@@ -51,12 +53,50 @@ export const Activity_Action_Message = (item) => {
         return <>created board {bold(boardName)}</>
     }
 
-    // Org / Settings pattern (e.g. updated Org settings for Rudra_01_org3)
-    if (type.toLowerCase().includes("org settings") || type.toLowerCase().includes("organization")) {
-        return <>updated Org settings for {bold(wsName || "Rudra_01_org3")}</>
+    // Legacy created organization pattern ('<actor> created <orgName> organization')
+    let createdOrgMatch = type.match(/created\s+(?:the\s+)?(.+?)\s+organization$/i)
+    if (createdOrgMatch) {
+        let orgName = meta?.orgName || meta?.organizationName || createdOrgMatch?.[1]
+        return <>{meta?.message || (orgName ? <>created the {bold(orgName)} organization</> : "organization created")}</>
+    }
+
+    // Org / Settings pattern (e.g. updated Org settings for ...)
+    if (type.toLowerCase().includes("org settings")) {
+        let orgName = meta?.orgName || meta?.organizationName || wsName
+        return <>updated Org settings {orgName ? <>for {bold(orgName)}</> : ""}</>
     }
 
     switch (type) {
+        case "organization created":
+        case "create organization": {
+            let orgName = meta?.orgName || meta?.organizationName
+            return <>{meta?.message || (orgName ? <>created the [{bold(orgName)}] organization</> : "organization created")}</>
+        }
+
+        case 'organization updated': {
+            return <>{meta?.message || (orgName ? <>updated the [{bold(orgName)}] organization</> : "organization updated")}</>
+        }
+
+        case 'organization invitation sent' : {
+            return <>{meta?.message || "sent organization invitation"}</>
+        }
+
+        case 'organization invitation canceled' : {
+            return <>{meta?.message || "canceled organization invitation"}</>
+        }
+
+        case 'user accept organization invitation' : {
+            return <>{meta?.message}</>
+        }
+
+        // case 'user decline organization invitation' : {
+        //     return <>{meta?.userName} declined organization invitation</>
+        // }
+
+        case 'organization invitation rejected' : {
+            return <>{meta?.message}</>
+        }
+
         case "workspace details update":
             return <>updated workspace details {wsName ? <>for {bold(wsName)}</> : ""}</>
 

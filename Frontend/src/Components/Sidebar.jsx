@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Users, ChevronRight, ChevronLeft, Activity, ChevronDown, Plus, X, Check, Lock, Globe, Home, KanbanSquare } from "lucide-react";
+import { Users, ChevronRight, ChevronLeft, Activity, ChevronDown, Plus, X, Check, Lock, Globe, Home, KanbanSquare, MailPlus, ShieldCheck } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogClose } from "./ui/dialog";
 import axios from "axios";
 import { set_selected_workspace, setAddWorkspace } from "@/Redux_Store/workspaceSlice";
-import { set_selected_org } from "@/Redux_Store/organizationSlice";
+import { set_org_for_workspace, set_selected_org } from "@/Redux_Store/organizationSlice";
 import toast from "react-hot-toast";
 import getAllWorkspace from "@/Workspace/Workspace_Hooks/get_all_workspace";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
@@ -23,7 +23,7 @@ const Sidebar = () => {
     let dispatch = useDispatch()
     let navigate = useNavigate()
     let location = useLocation()
-    let { id: route_ws_id } = useParams()
+    let { id: route_id } = useParams()
 
     let [isOpen, setIsOpen] = useState(true) // for sidebar
     let [isDropdownOpen, setIsDropdownOpen] = useState(false) // for workspace
@@ -37,25 +37,57 @@ const Sidebar = () => {
 
     let { theme } = useSelector((state) => state.theme)
     let { workspace, selected_workspace } = useSelector((state) => state.workspace)
-    let { organization, organization_loading, selected_org } = useSelector((state) => state.organization)
+    let { organization, organization_loading, selected_org, selected_org_by_workspace } = useSelector((state) => state.organization)
 
 
     // current org : 
-    let current_org = organization?.find(org => org?._id === selected_org) || organization?.[0] || null
+    let isOrgRoute = location.pathname.startsWith('/organization/')
+    let activeOrgFromRoute = isOrgRoute && route_id ? organization?.find(org => org?._id === route_id) : null
+    let current_org = activeOrgFromRoute || organization?.find(org => org?._id === selected_org) || organization?.[0] || null
 
 
     // Sync selected workspace with the route id
     useEffect(() => {
-        if (route_ws_id && route_ws_id !== selected_workspace && workspace?.some((ws) => ws?._id === route_ws_id || ws?.workspace?._id === route_ws_id)) {
-            dispatch(set_selected_workspace(route_ws_id))
+        let isWsRoute = location.pathname.startsWith('/workspace/')
+        if (isWsRoute && route_id && route_id !== selected_workspace && workspace?.some((ws) => ws?._id === route_id || ws?.workspace?._id === route_id)) {
+            dispatch(set_selected_workspace(route_id))
         }
-    }, [route_ws_id, workspace, selected_workspace, dispatch])
+    }, [route_id, location.pathname, workspace, selected_workspace, dispatch])
+
+
+    // Sync selected organization with the route id [fetching the saved org]
+    useEffect(() => {
+        let isOrgRoute = location.pathname.startsWith('/organization/')
+        if (isOrgRoute && route_id) {
+            if (organization?.some(org => org?._id === route_id)) {
+                if (selected_org !== route_id) { dispatch(set_selected_org(route_id)) }
+
+                if (selected_org_by_workspace[selected_workspace] !== route_id) {
+                    dispatch(set_org_for_workspace({ workspace_id: selected_workspace, org_id: route_id }))
+                }
+            }
+        } else if (organization && organization?.length > 0) {
+            let orgExists = organization.some(org => org?._id === selected_org)
+
+            if (!orgExists) {
+                let saved_org = selected_org_by_workspace[selected_workspace]
+                let org_to_select = organization.find(org => org?._id === saved_org)?._id || organization[0]?._id
+
+                dispatch(set_selected_org(org_to_select))
+            }
+        }
+    }, [location.pathname, route_id, organization, selected_org, selected_workspace, selected_org_by_workspace, dispatch])
 
     // Active workspace
     let activeWs = workspace?.find((ws) => ws?._id === selected_workspace || ws?.workspace?._id === selected_workspace) || workspace?.[0]
     let activeWsData = activeWs?.workspace || activeWs
     let activeWsId = activeWsData?._id || activeWs?._id
     let activeWsName = activeWsData?.name || activeWs?.name || "No workspace"
+
+    let isWsOwner = activeWs?.role === "workspace_owner"
+    let currentOrgAdminId = (current_org?.orgAdmin?._id || current_org?.orgAdmin)?.toString()
+    let isOrgAdmin = Boolean(user?._id && currentOrgAdminId && user._id.toString() === currentOrgAdminId)
+    let canAccessOrgInvitations = isWsOwner || isOrgAdmin
 
     // Set initial selected workspace if not yet selected
     useEffect(() => {
@@ -252,14 +284,7 @@ const Sidebar = () => {
                                                                 onClick={() => {
                                                                     dispatch(set_selected_workspace(wsId))
                                                                     setIsDropdownOpen(false)
-
-                                                                    if (location.pathname.startsWith('/workspace/activity')) {
-                                                                        navigate(`/workspace/activity/${wsId}`)
-                                                                    } else if (location.pathname.startsWith('/workspace/members')) {
-                                                                        navigate(`/workspace/members/${wsId}`)
-                                                                    } else {
-                                                                        navigate(`/workspace/home/${wsId}`)
-                                                                    }
+                                                                    navigate(`/workspace/home/${wsId}`)
                                                                 }}
                                                                 className={`flex items-center gap-2.5 w-full rounded-md px-2 py-1.5 text-sm font-medium transition-colors cursor-pointer ${isSelected
                                                                     ? (dark ? "bg-[#2E2F33] text-white" : "bg-gray-100 text-slate-900") : (dark ? "hover:bg-[#2A2A2D] text-slate-300" : "hover:bg-gray-100 text-slate-700")}`}
@@ -349,11 +374,25 @@ const Sidebar = () => {
                                         <span className="whitespace-nowrap">Members</span>
                                     </button>
 
+                                    {isWsOwner && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsOrgOpen(false)
+                                                navigate(`/workspace/org-approvals/${activeWsId}`)
+                                            }}
+                                            className={`${linkBtn} ${!isOrgOpen && location.pathname.startsWith('/workspace/org-approvals') ? (dark ? "bg-[#2A2A2D] text-white" : "bg-gray-200 text-[#172554]") : ""}`}
+                                        >
+                                            <ShieldCheck size={15} className="shrink-0" />
+                                            <span className="whitespace-nowrap">Org Approvals</span>
+                                        </button>
+                                    )}
+
                                     {/* Organizations */}
                                     <div className="mt-8">
                                         <Add_Organization activeWorkspaceId={activeWsId} isOrgOpen={isOrgOpen} setIsOrgOpen={setIsOrgOpen} isWorkspaceDropdownOpen={isDropdownOpen} />
 
-                                        {/* Active Organization */}
+                                        {/* Active Organization and links */}
                                         {organization_loading ? (
                                             <div className={`mt-3 flex h-14 items-center justify-center rounded-xl border border-dashed ${dark ? "border-[#45454a] text-slate-400" : "border-slate-200 text-slate-500"}`} role="status" aria-label="Loading organization">
                                                 <span className={`h-4 w-4 animate-spin [animation-duration:600ms] rounded-full border-2 border-t-transparent ${dark ? "border-slate-500" : "border-slate-400"}`} />
@@ -361,10 +400,18 @@ const Sidebar = () => {
                                         ) : current_org ? (
                                             <div className={`mt-3 flex flex-col gap-1.5 rounded-xl border p-2 shadow-sm ${dark ? "border-[#3a3a3d] bg-[#202022]/40" : "border-slate-200/90 bg-slate-50/60"}`}>
                                                 {/* Active Org Header */}
-                                                <div className={`flex items-center gap-2.5 px-2.5 py-2.5 border-b select-none ${dark ? "text-slate-100 border-[#45454a]" : "text-slate-800 border-slate-200"}`}>
+                                                <div
+                                                    onClick={() => {
+                                                        if (current_org?._id) {
+                                                            setIsOrgOpen(false)
+                                                            navigate(`/organization/home/${current_org?._id}`)
+                                                        }
+                                                    }}
+                                                    className={`flex items-center gap-2.5 px-2.5 py-2.5 border-b select-none cursor-pointer transition-colors ${dark ? "text-slate-100 border-[#45454a] hover:bg-[#2a2a2d]/60" : "text-slate-800 border-slate-200 hover:bg-slate-100/60"}`}
+                                                >
                                                     {current_org?.logo ? (
                                                         <img
-                                                            src={current_org.logo}
+                                                            src={current_org?.logo}
                                                             alt={current_org?.name}
                                                             className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-black/5"
                                                         />
@@ -387,7 +434,9 @@ const Sidebar = () => {
                                                         type="button"
                                                         onClick={() => {
                                                             setIsOrgOpen(false)
-                                                            navigate(`/organization/home/${current_org?._id}`)
+                                                            if (current_org?._id) {
+                                                                navigate(`/organization/home/${current_org?._id}`)
+                                                            }
                                                         }}
                                                         className={`${linkBtn} relative transition-colors duration-150 ${location.pathname.startsWith('/organization/home') ? (dark ? "bg-[#2a2a2d] text-white before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-500" : "bg-gray-200 text-[#172554] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-600") : (dark ? "text-slate-400 hover:bg-[#29292c] hover:text-slate-100" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}`}
                                                     >
@@ -399,7 +448,10 @@ const Sidebar = () => {
                                                         type="button"
                                                         onClick={() => {
                                                             setIsOrgOpen(false)
-                                                            navigate(`/organization/activity/${current_org?._id}`)
+                                                            if (current_org?._id) {
+                                                                dispatch(set_selected_org(current_org?._id))
+                                                                navigate(`/organization/activity/${current_org?._id}`)
+                                                            }
                                                         }}
                                                         className={`${linkBtn} relative transition-colors duration-150 ${location.pathname.startsWith('/organization/activity') ? (dark ? "bg-[#2a2a2d] text-white before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-500" : "bg-gray-200 text-[#172554] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-600") : (dark ? "text-slate-400 hover:bg-[#29292c] hover:text-slate-100" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}`}
                                                     >
@@ -407,11 +459,31 @@ const Sidebar = () => {
                                                         <span className="whitespace-nowrap">Activity</span>
                                                     </button>
 
+                                                    {canAccessOrgInvitations && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setIsOrgOpen(false)
+                                                                if (current_org?._id) {
+                                                                    dispatch(set_selected_org(current_org?._id))
+                                                                    navigate(`/organization/invitations/${current_org?._id}`)
+                                                                }
+                                                            }}
+                                                            className={`${linkBtn} relative transition-colors duration-150 ${location.pathname.startsWith('/organization/invitations') ? (dark ? "bg-[#2a2a2d] text-white before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-500" : "bg-gray-200 text-[#172554] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-600") : (dark ? "text-slate-400 hover:bg-[#29292c] hover:text-slate-100" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}`}
+                                                        >
+                                                            <MailPlus size={15} className="shrink-0" />
+                                                            <span className="whitespace-nowrap">Invitations</span>
+                                                        </button>
+                                                    )}
+
                                                     <button
                                                         type="button"
                                                         onClick={() => {
                                                             setIsOrgOpen(false)
-                                                            navigate(`/organization/members/${current_org?._id}`)
+                                                            if (current_org?._id) {
+                                                                dispatch(set_selected_org(current_org?._id))
+                                                                navigate(`/organization/members/${current_org?._id}`)
+                                                            }
                                                         }}
                                                         className={`${linkBtn} relative transition-colors duration-150 ${location.pathname.startsWith('/organization/members') ? (dark ? "bg-[#2a2a2d] text-white before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-500" : "bg-gray-200 text-[#172554] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-600") : (dark ? "text-slate-400 hover:bg-[#29292c] hover:text-slate-100" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}`}
                                                     >
@@ -423,7 +495,10 @@ const Sidebar = () => {
                                                         type="button"
                                                         onClick={() => {
                                                             setIsOrgOpen(false)
-                                                            navigate(`/organization/boards/${current_org?._id}`)
+                                                            if (current_org?._id) {
+                                                                dispatch(set_selected_org(current_org?._id))
+                                                                navigate(`/organization/boards/${current_org?._id}`)
+                                                            }
                                                         }}
                                                         className={`${linkBtn} relative transition-colors duration-150 ${location.pathname.startsWith('/organization/boards') ? (dark ? "bg-[#2a2a2d] text-white before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-500" : "bg-gray-200 text-[#172554] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-blue-600") : (dark ? "text-slate-400 hover:bg-[#29292c] hover:text-slate-100" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}`}
                                                     >

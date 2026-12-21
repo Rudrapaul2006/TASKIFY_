@@ -3,12 +3,15 @@ import { Plus, X, Upload, Globe, Lock, Loader2, Check } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
 import { MdOutlineArrowDropDownCircle } from "react-icons/md"
 import { useDispatch, useSelector } from 'react-redux'
+import { useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
 import toast from 'react-hot-toast'
-import { add_organization, set_organization_loading, set_selected_org } from '@/Redux_Store/organizationSlice'
+import { add_organization, set_org_for_workspace, set_organization_loading, set_selected_org } from '@/Redux_Store/organizationSlice'
 
 const Add_Organization = ({ isWorkspaceDropdownOpen }) => {
     let dispatch = useDispatch()
+    let navigate = useNavigate()
+    let location = useLocation()
 
     let { theme } = useSelector(state => state.theme)
     let dark = theme === "dark"
@@ -17,7 +20,7 @@ const Add_Organization = ({ isWorkspaceDropdownOpen }) => {
     let { workspace, selected_workspace } = useSelector((state) => state.workspace)
     let { organization, selected_org } = useSelector(state => state.organization)
 
-    let workspace_id = selected_workspace 
+    let workspace_id = selected_workspace
     let current_workspace = workspace?.find(ws => (ws?.workspace?._id || ws?._id) === workspace_id) || workspace?.[0]
     let isOwner = current_workspace?.role === "workspace_owner"
 
@@ -80,8 +83,12 @@ const Add_Organization = ({ isWorkspaceDropdownOpen }) => {
                 toast.success(res.data.message)
                 dispatch(add_organization(res.data.organization))
 
-                // set the selected organization
-                dispatch(set_selected_org(res.data.organization?._id))
+                // set the selected organization and navigate
+                let createdOrgId = res.data.organization?._id
+                if (createdOrgId) {
+                    dispatch(set_selected_org(createdOrgId))
+                    navigate(`/organization/home/${createdOrgId}`)
+                }
 
                 // close the dialog box
                 setIsDialogOpen(false)
@@ -204,10 +211,10 @@ const Add_Organization = ({ isWorkspaceDropdownOpen }) => {
                 </div>
 
                 <div
-                    className={`absolute left-0 right-0 top-full z-30 -mt-1.5 flex flex-col rounded-md border p-1 shadow-lg transition-all duration-200 ease-in-out origin-top ${orgDropDown ? "opacity-100 scale-100 translate-y-0 pointer-events-auto" : "opacity-0 scale-95 -translate-y-2 pointer-events-none" } 
+                    className={`absolute left-0 right-0 top-full z-30 -mt-1.5 flex flex-col rounded-md border p-1 shadow-lg transition-all duration-200 ease-in-out origin-top ${orgDropDown ? "opacity-100 scale-100 translate-y-0 pointer-events-auto" : "opacity-0 scale-95 -translate-y-2 pointer-events-none"} 
                     ${dark ? "border-[#353537] bg-[#252528] text-slate-100" : "border-slate-200 bg-white text-slate-800 shadow-sm"}`}
                 >
-                    {organization.length === 0 ? (
+                    {organization?.length === 0 ? (
                         <div className={`text-xs flex items-center justify-center py-2.5 ${isOwner ? "border-b" : "border-none"} ${dark ? "border-[#39393a] text-slate-400" : "border-slate-200 text-slate-500"}`}>
                             No organizations found
                         </div>
@@ -217,12 +224,25 @@ const Add_Organization = ({ isWorkspaceDropdownOpen }) => {
                                 <div
                                     key={org?._id || org?.id || org?.name}
                                     onClick={() => {
-                                        dispatch(set_selected_org(org?._id)) // selected org id will stored in localstorage
+                                        let orgId = org?._id
+                                        dispatch(set_selected_org(orgId)) // selected org id will stored in localstorage
+                                        dispatch(set_org_for_workspace({ workspace_id: selected_workspace, org_id: orgId }))
                                         dispatch(set_organization_loading(true))
-                                        setTimeout(() => {dispatch(set_organization_loading(false))}, 500)
+                                        setTimeout(() => { dispatch(set_organization_loading(false)) }, 500)
 
                                         setOrgDropDown(false)
+
+                                        if (location.pathname.startsWith('/organization/activity')) {
+                                            navigate(`/organization/activity/${orgId}`)
+                                        } else if (location.pathname.startsWith('/organization/members')) {
+                                            navigate(`/organization/members/${orgId}`)
+                                        } else if (location.pathname.startsWith('/organization/boards')) {
+                                            navigate(`/organization/boards/${orgId}`)
+                                        } else {
+                                            navigate(`/organization/home/${orgId}`)
+                                        }
                                     }}
+
                                     className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5 transition-all duration-200 ${dark ? "hover:bg-[#2a2a2d]" : "hover:bg-slate-100"} ${current_org_id === org?._id
                                         ? dark ? "bg-[#2a2a2d] text-white shadow-sm" : "bg-slate-100 text-slate-900 shadow-sm" : dark ? "text-slate-100" : "text-slate-800"} ${current_org_id === org?._id ? "font-semibold" : "font-medium"}`}
                                 >

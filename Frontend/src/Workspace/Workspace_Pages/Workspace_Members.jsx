@@ -1,7 +1,7 @@
 import Join_Requests from "@/Workspace/Workspace_Components/Join_Requests/Join_Requests"
-import Sended_Invtations from "@/Workspace/Workspace_Components/Invitations/Sended_Invtations"
+import Sended_Invtations from "@/Workspace/Workspace_Components/Invitations/Workspace_Invitations"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/Components/ui/dialog"
-import { cancel_user_join_request, decline_join_request, set_add_invitation, set_pending_invitation_search, set_pending_invitation_sorting, set_resend_workspace_invitation, set_workspace_join_request, set_workspace_member_search, set_workspace_member_sorting, setWorkspaceMembers, setWorkspaceMembersCount, setWorkspaceMembersLoading } from "@/Redux_Store/workspaceSlice"
+import { decline_join_request, set_workspace_join_request, set_workspace_join_request_count } from "@/Redux_Store/workspaceSlice"
 import { getSocket } from "@/SocketConnection/socket"
 import get_all_join_request from "@/Workspace/Workspace_Hooks/get_all_join_request"
 import get_all_members from "@/Workspace/Workspace_Hooks/get_all_members"
@@ -12,6 +12,7 @@ import { useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { useDispatch, useSelector } from "react-redux"
 import { useNavigate, useParams } from "react-router-dom"
+import { get_invitation } from "../Workspace_Hooks/get_all_invitations"
 
 const Workspace_Members = () => {
   let socket = getSocket()
@@ -20,73 +21,112 @@ const Workspace_Members = () => {
 
   let { user } = useSelector(state => state.user)
   let { theme } = useSelector(state => state.theme)
-  let { workspace_join_request, workspace, workspaceMembersCount, workspaceMembers, workspaceMembersLoading, workspace_member_search, workspace_member_sorting } = useSelector(state => state.workspace)
+  let { workspace_join_request, workspace, workspaceMembersCount, workspace_join_request_count, workspaceMembers, workspaceMembersLoading } = useSelector(state => state.workspace)
+  let [workspace_member_search, set_workspace_member_search] = useState('')
+  let [workspace_member_sorting, set_workspace_member_sorting] = useState('')
+  let { organization, selected_org } = useSelector(state => state.organization)
 
   let params = useParams()
   let workspace_id = params.id
 
 
-  let currentWorkspace = workspace.find(ws => ws?.workspace?._id === workspace_id)
+  let currentWorkspace = workspace.find(ws => (ws?.workspace?._id || ws?._id) === workspace_id)
   let isOwner = currentWorkspace?.role === 'workspace_owner'
   let isMember = currentWorkspace?.role === 'workspace_member'
 
+  let refetch_invitation = get_invitation(true, 'pending')
 
   // Persist the selected tab per workspace so refresh keeps the same view
   let tabStorageKey = `workspace_tab:${workspace_id}`
   let validTabs = ["members", "invitation", "joinRequest"]
 
   let [activeTab, setActiveTab] = useState(() => {
+    if (currentWorkspace && !isOwner) return "members"
     let savedTab = localStorage.getItem(tabStorageKey)
     return validTabs.includes(savedTab) ? savedTab : "members"
   })
 
   useEffect(() => {
+    if (!currentWorkspace) return
+    if (!isOwner) {
+      setActiveTab("members")
+      localStorage.setItem(tabStorageKey, "members")
+      return
+    }
     let savedTab = localStorage.getItem(tabStorageKey)
     setActiveTab(validTabs.includes(savedTab) ? savedTab : "members")
-  }, [tabStorageKey])
+  }, [tabStorageKey, currentWorkspace, isOwner])
+
+  let effectiveTab = isMember || (currentWorkspace && !isOwner) ? "members" : activeTab
 
   let changeActiveTab = (tab) => {
-    setActiveTab(tab)
-    localStorage.setItem(tabStorageKey, tab)
+    let nextTab = isOwner ? tab : "members"
+    setActiveTab(nextTab)
+    localStorage.setItem(tabStorageKey, nextTab)
   }
 
 
   // Flash the active tab on url 
   useEffect(() => {
     if (!workspace_id) return
-    navigate(`/workspace/members/${workspace_id}?active_tab=${activeTab}`, { replace: true })
-  }, [activeTab, navigate, workspace_id])
+    navigate(`/workspace/members/${workspace_id}?active_tab=${effectiveTab}`, { replace: true })
+  }, [effectiveTab, navigate, workspace_id])
 
 
   // Get Members of each Workspace [hook]
-  get_all_members(workspace_id, activeTab)
+  get_all_members(workspace_id, effectiveTab, workspace_member_search, workspace_member_sorting)
   get_all_join_request(workspace_id)
+
+
 
   // // fetch real time user's join req
   useEffect(() => {
-    if (socket) {
-      socket.on("user_join_requests", (data) => {
-        dispatch(set_workspace_join_request([data.joinrequest, ...(workspace_join_request || [])]))
-      })
+    if (!socket) return
 
-      return () => {
-        socket.off("user_join_requests")
+    let handleNewJoinRequest = (data) => {
+      let req = data?.joinrequest
+      if (!req) return
+      let reqWsId = req?.workspace?._id || req?.workspace
+      if (reqWsId && workspace_id && reqWsId.toString() !== workspace_id.toString()) return
+
+      let alreadyExists = (workspace_join_request || []).some(item => item?._id === req?._id)
+      if (!alreadyExists) {
+        dispatch(set_workspace_join_request([req, ...(workspace_join_request || [])]))
+        dispatch(set_workspace_join_request_count({
+          ...workspace_join_request_count,
+          pending: (workspace_join_request_count?.pending || 0) + 1
+        }))
       }
     }
-  }, [user?._id, socket, workspace_id, workspace_join_request, dispatch])
+
+    socket.on("user_join_requests", handleNewJoinRequest)
+    return () => {
+      socket.off("user_join_requests", handleNewJoinRequest)
+    }
+  }, [user?._id, socket, workspace_id, workspace_join_request, workspace_join_request_count, dispatch])
 
   // filter user's cancel join request :
-    useEffect(() => {
-      if (socket) {
-        socket.on("canceled_join_request", (data) => {
-          dispatch(decline_join_request(data.joinrequest))
-        })
-      }
-  
-      return () => {
-        socket.off("canceled_join_request")
-      }
-    }, [socket, user?._id, dispatch])
+  useEffect(() => {
+    if (!socket) return
+
+    let handleCanceledJoinRequest = (data) => {
+      let req = data?.joinrequest
+      if (!req) return
+      let reqWsId = req?.workspace?._id || req?.workspace
+      if (reqWsId && workspace_id && reqWsId.toString() !== workspace_id.toString()) return
+
+      dispatch(decline_join_request(req))
+      dispatch(set_workspace_join_request_count({
+        ...workspace_join_request_count,
+        pending: Math.max(0, (workspace_join_request_count?.pending || 0) - 1)
+      }))
+    }
+
+    socket.on("canceled_join_request", handleCanceledJoinRequest)
+    return () => {
+      socket.off("canceled_join_request", handleCanceledJoinRequest)
+    }
+  }, [socket, user?._id, workspace_id, workspace_join_request_count, dispatch])
 
 
   // send invitation to user :
@@ -108,6 +148,9 @@ const Workspace_Members = () => {
         toast.success(res.data.message || 'Invitation sent successfully')
         dispatch(set_add_invitation(res.data.invitation))
         dispatch(set_resend_workspace_invitation(res.data.invitation)) // invitation activity page me reh ke agar owner ne invite button se cancelled user ko invitation vejega to 
+        
+        await refetch_invitation(false)
+        
         setInvitationDialogOpen(false)                                // us user ka cancel invitation activity page se clear ho jayega [active status = pending]                 
         setInvitedEmail('')
       } else {
@@ -124,14 +167,14 @@ const Workspace_Members = () => {
 
   // clear search and sorting when workspace get change 
   useEffect(() => {
-    dispatch(set_workspace_member_search(''))
-    dispatch(set_workspace_member_sorting(''))
+    set_workspace_member_search('')
+    set_workspace_member_sorting('')
   }, [workspace_id, dispatch])
 
   // navigate search and sorting on url
   useEffect(() => {
-    navigate(`/workspace/members/${workspace_id}?active_tab=${activeTab}${workspace_member_search ? '&query=' + workspace_member_search : ''}${workspace_member_sorting ? '&sort=' + workspace_member_sorting : ''}`, { replace: true })
-  }, [workspace_id, workspace_member_search, workspace_member_sorting, navigate, dispatch])
+    navigate(`/workspace/members/${workspace_id}?active_tab=${effectiveTab}${workspace_member_search ? '&query=' + workspace_member_search : ''}${workspace_member_sorting ? '&sort=' + workspace_member_sorting : ''}`, { replace: true })
+  }, [workspace_id, effectiveTab, workspace_member_search, workspace_member_sorting, navigate, dispatch])
 
   return (
     <>
@@ -226,12 +269,12 @@ const Workspace_Members = () => {
 
           <div className="relative h-full flex items-center">
             <button
-              className={`h-full flex items-center whitespace-nowrap transition-colors duration-150 ${activeTab === 'members' ? "font-semibold text-blue-500" : theme === "dark" ? "text-slate-400 hover:text-slate-100" : "text-slate-500 hover:text-slate-800"}`}
+              className={`h-full flex items-center whitespace-nowrap transition-colors duration-150 ${effectiveTab === 'members' ? "font-semibold text-blue-500" : theme === "dark" ? "text-slate-400 hover:text-slate-100" : "text-slate-500 hover:text-slate-800"}`}
               onClick={() => changeActiveTab('members')}
             >
               Members
             </button>
-            {activeTab === 'members' && <span className={`absolute bottom-0 left-0 h-0.5 w-full ${theme === "dark" ? "bg-blue-500" : "bg-blue-600"}`} />}
+            {effectiveTab === 'members' && <span className={`absolute bottom-0 left-0 h-0.5 w-full ${theme === "dark" ? "bg-blue-500" : "bg-blue-600"}`} />}
           </div>
 
           {isOwner && (
@@ -251,7 +294,7 @@ const Workspace_Members = () => {
                   className={`h-full flex items-center whitespace-nowrap transition-colors duration-150 ${activeTab === 'joinRequest' ? "font-semibold text-blue-500" : theme === "dark" ? "text-slate-400 hover:text-slate-100" : "text-slate-500 hover:text-slate-800"}`}
                   onClick={() => changeActiveTab('joinRequest')}
                 >
-                  Join Requests {workspace_join_request?.length > 0 && <span className="text-yellow-500 ml-1">({workspace_join_request.length})</span>}
+                  Join Requests <span className={`${workspace_join_request_count?.pending > 0 ? "text-yellow-500" : ""} ml-1`}>({workspace_join_request_count?.pending ?? 0})</span>
                 </button>
                 {activeTab === 'joinRequest' && <span className={`absolute bottom-0 left-0 h-0.5 w-full ${theme === "dark" ? "bg-blue-500" : "bg-blue-600"}`} />}
               </div>
@@ -264,7 +307,7 @@ const Workspace_Members = () => {
 
 
       {/* Members table */}
-      {activeTab === 'members' &&
+      {effectiveTab === 'members' &&
         <>
           {(isOwner || isMember) && (
             <div className={`sticky top-[93px] sm:top-[97px] z-[40] pt-2.5 pb-2 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 ${theme === "dark" ? "bg-[#1a1a1b]" : "bg-gray-50"}`}>
@@ -280,8 +323,8 @@ const Workspace_Members = () => {
                     type="text"
                     value={workspace_member_search}
                     onChange={(e) => {
-                      dispatch(set_workspace_member_search(e.target.value))
-                      dispatch(set_workspace_member_sorting(''))
+                      set_workspace_member_search(e.target.value)
+                      set_workspace_member_sorting('')
                     }}
                     placeholder="Search name or email"
                     className={`h-10 w-full rounded-xl border pr-3 pl-10 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 
@@ -293,8 +336,8 @@ const Workspace_Members = () => {
                   <select
                     value={workspace_member_sorting}
                     onChange={(e) => {
-                      dispatch(set_workspace_member_search(''))
-                      dispatch(set_workspace_member_sorting(e.target.value))
+                      set_workspace_member_search('')
+                      set_workspace_member_sorting(e.target.value)
                     }}
                     name="sort" defaultValue="" className={`h-10 w-full rounded-xl border px-3 outline-none sm:w-50 
                     ${theme === "dark" ? "border-white/10 bg-[#2A2A2D] text-white focus:ring focus:ring-blue-500" : "border-slate-300 bg-white text-slate-900 focus:ring focus:ring-blue-500"}`} >
@@ -391,13 +434,13 @@ const Workspace_Members = () => {
       }
 
       {/* Invitation's */}
-      {activeTab === 'invitation' &&
+      {isOwner && effectiveTab === 'invitation' &&
         <>
           <Sended_Invtations />
         </>
       }
 
-      {activeTab === 'joinRequest' &&
+      {isOwner && effectiveTab === 'joinRequest' &&
         <>
           <Join_Requests />
         </>

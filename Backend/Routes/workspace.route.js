@@ -6,17 +6,18 @@ import {
     change_members_role, update_workspace_privacy, invite_user_in_workspace, get_all_sended_invitations,
     cancel_user_invitation, get_user_invitations, accept_workspace_invitation, decline_workspace_invitation,
     workspace_find_code, regenerate_workspace_findcode, find_workspace_by_findcode, send_join_request, get_sended_requests,
-    cancel_join_request, get_your_pending_requests, owner_accept_join_request, owner_decline_join_request,
+    cancel_join_request,  owner_accept_join_request, owner_decline_join_request,
     get_all_workspace_members,
     remove_user_from_workspace,
     leave_workspace,
-    invitation_activity_and_history,
     resend_invitation_to_user,
     admin_side_type_join_request,
     get_workspace_data_by_id,
     get_user_type_join_request,
     resend_join_request,
-    get_workspace_activity
+    get_workspace_activity,
+    users_invitation_history,
+    owner_get_join_requests
 } from '../Controllers/workspace.controller.js'
 
 // import { checkWorkspaceMember, checkWorkspaceOwner } from '../Middleweres/WorkspaceAccess.js' 
@@ -42,11 +43,12 @@ WorkspaceRouter.get("/activity/:workspaceid", protection, get_workspace_activity
 WorkspaceRouter.put("/update_role/:workspaceid/:userid", protection, change_members_role)
 
 
+
 // Invitation in workspace api (owner sends invitation → user accepts/declines) :
 WorkspaceRouter.post("/send_invitation/:workspaceid", protection, invite_user_in_workspace) //[owner]
 WorkspaceRouter.post("/resend_invitation/:workspaceid/:userid", protection, resend_invitation_to_user) //[owner]
 WorkspaceRouter.get("/get_sended_invitations/:workspaceid", protection, get_all_sended_invitations) //[owner]
-WorkspaceRouter.get("/history_and_invitation_activity/:workspaceid",protection, invitation_activity_and_history) //[owner] ['cancelled', 'expired', 'declined' invitation]
+WorkspaceRouter.get("/workspace_invitation_activity/:workspaceid",protection, users_invitation_history) //[owner] ['cancelled', 'expired', 'declined' invitation]
 WorkspaceRouter.patch("/:workspaceid/cancel_invitation/:invitationid", protection, cancel_user_invitation) //[owner]
 WorkspaceRouter.get("/getall_invitation", protection, get_user_invitations) //[user]
 WorkspaceRouter.post("/accept_invitation/:invitationid", protection, accept_workspace_invitation) //[user]
@@ -66,7 +68,7 @@ WorkspaceRouter.get("/sended_join_request", protection, get_sended_requests) //[
 WorkspaceRouter.post("/resend_join_request/:joinreqid", protection, resend_join_request) //[user]
 WorkspaceRouter.get("/user_type_join_request", protection, get_user_type_join_request) //[user] [declined, expired request]
 WorkspaceRouter.patch("/:workspaceid/cancel_join_request/:joinreqid", protection, cancel_join_request) //[user]
-WorkspaceRouter.get("/get_pending_join_request/:workspaceid", protection, get_your_pending_requests) //[owner]
+WorkspaceRouter.get("/get_pending_join_request/:workspaceid", protection, owner_get_join_requests ) //[owner]
 WorkspaceRouter.get("/type_joining_requests/:workspaceid", protection, admin_side_type_join_request)  //[owner] [declined, expired request]
 WorkspaceRouter.post("/accept_join_request/:joinreqid", protection, owner_accept_join_request)
 WorkspaceRouter.post("/decline_join_request/:joinreqid", protection, owner_decline_join_request)

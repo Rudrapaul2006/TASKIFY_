@@ -24,7 +24,7 @@ const Members_Profile = () => {
 
     let [member, setMember] = useState({})
     let [membership, setMembership] = useState(null)
-    let [memberLoading, setMemberLoading] = useState(false)
+    let [memberLoading, setMemberLoading] = useState(true)
 
 
     // Members profile

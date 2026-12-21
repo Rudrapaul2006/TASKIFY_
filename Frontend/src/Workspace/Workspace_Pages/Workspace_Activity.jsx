@@ -8,12 +8,12 @@ import { Activity_Date } from "@/Workspace/Workspace_Activity_Component/Activity
 import Skeleton from "react-loading-skeleton"
 import "react-loading-skeleton/dist/skeleton.css"
 
-const Workspace_Activity = ({ activeWorkspaceId }) => {
+const Workspace_Activity = () => {
   let { id: route_id } = useParams()
   let { theme } = useSelector((state) => state.theme)
   let { workspace, workspace_activity, workspace_activity_loading, selected_workspace } = useSelector((state) => state.workspace)
 
-  let activeId = activeWorkspaceId || route_id || selected_workspace
+  let activeId = route_id || selected_workspace
   get_activity(activeId)
 
   let current_workspace = workspace?.find(ws => (ws?.workspace?._id || ws?._id)?.toString() === activeId?.toString())
@@ -86,9 +86,14 @@ const Workspace_Activity = ({ activeWorkspaceId }) => {
                 return (
                   <div key={i?._id || index}>
                     {showHeader && (
-                      <h2 className={`text-base sm:text-lg font-bold mb-2.5 ${index > 0 ? "mt-4" : "mt-0"} ${theme === "dark" ? "text-slate-200" : "text-slate-800"}`} >
-                        {dateTitle}
-                      </h2>
+                      <div className={`flex items-baseline justify-between gap-3 min-w-0 mb-2.5 ${index > 0 ? "mt-4" : "mt-0"}`}>
+                        <h2 className={`shrink-0 text-sm sm:text-base font-semibold leading-5 ${theme === "dark" ? "text-slate-200" : "text-slate-800"}`}>
+                          {dateTitle}
+                        </h2>
+                        <span className={`min-w-0 text-xs sm:text-sm mr-0 lg:mr-2 leading-5 ${theme === "dark" ? "text-slate-400" : "text-slate-500"}`}>
+                          {new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(new Date(i.createdAt))}
+                        </span>
+                      </div>
                     )}
 
                     <div

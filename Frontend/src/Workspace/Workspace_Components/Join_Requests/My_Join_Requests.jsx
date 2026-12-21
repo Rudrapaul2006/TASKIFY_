@@ -1,4 +1,4 @@
-import { cancel_user_join_request, set_search_user_join_request, set_sort_user_join_request } from '@/Redux_Store/workspaceSlice'
+import { cancel_user_join_request } from '@/Redux_Store/workspaceSlice'
 import join_requests from '@/User_Hooks/join_requests'
 import axios from 'axios'
 import { Building2, ChevronDown, Filter, Globe, Lock, Search, User, X } from 'lucide-react'
@@ -18,7 +18,10 @@ const User_Join_Requests = () => {
   let [activityPage, setActivityPage] = useState("")
 
   // fetch user join requests : [user side hook]
-  join_requests(activityPage)
+  let [search_user_join_request, set_search_user_join_request] = useState('')
+  let [sort_user_join_request, set_sort_user_join_request] = useState('')
+
+  join_requests(activityPage, search_user_join_request, sort_user_join_request)
 
 
 
@@ -26,7 +29,7 @@ const User_Join_Requests = () => {
   let navigate = useNavigate()
 
   let { theme } = useSelector((state) => state.theme)
-  let { user_join_requests, user_join_request_loading, search_user_join_request, sort_user_join_request } = useSelector((state) => state.workspace)
+  let { user_join_requests, user_join_request_loading } = useSelector((state) => state.workspace)
 
 
   // sended join req timeline
@@ -78,8 +81,8 @@ const User_Join_Requests = () => {
 
   // reset search and sort when user navigates to this page
   useEffect(() => {
-    dispatch(set_search_user_join_request(''))
-    dispatch(set_sort_user_join_request(''))
+    set_search_user_join_request('')
+    set_sort_user_join_request('')
   }, [dispatch, navigate])
 
 
@@ -122,8 +125,8 @@ const User_Join_Requests = () => {
                   type="text"
                   value={search_user_join_request}
                   onChange={(e) => {
-                    dispatch(set_search_user_join_request(e.target.value))
-                    dispatch(set_sort_user_join_request('')) // Reset sorting when search changes
+                    set_search_user_join_request(e.target.value)
+                    set_sort_user_join_request('') // Reset sorting when search changes
                   }}
                   placeholder="Search workspace name"
                   className={`h-10 w-full rounded-xl border pr-3 pl-10 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 ${theme === "dark" ? "border-slate-600 bg-[#2A2A2D] text-white placeholder:text-slate-400" : "border-slate-300 bg-white text-slate-900 placeholder:text-slate-500"}`}
@@ -135,8 +138,8 @@ const User_Join_Requests = () => {
                 <select
                   value={sort_user_join_request}
                   onChange={(e) => {
-                    dispatch(set_search_user_join_request('')) // Reset search when sorting changes
-                    dispatch(set_sort_user_join_request(e.target.value))
+                    set_search_user_join_request('') // Reset search when sorting changes
+                    set_sort_user_join_request(e.target.value)
                   }}
                   className={`h-10 w-full cursor-pointer appearance-none rounded-xl border py-2 pr-9 pl-9 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 sm:w-44 ${theme === "dark" ? "border-slate-600 bg-[#2A2A2D] text-white" : "border-slate-300 bg-white text-slate-900"}`}
                 >

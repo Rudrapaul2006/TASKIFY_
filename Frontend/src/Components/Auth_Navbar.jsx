@@ -34,11 +34,11 @@ const Auth_Navbar = () => {
                 dispatch(setUser(null))
 
                 dispatch(setWorkspace([]))
-                
+
                 dispatch(setWorkspaceMembers([]))
                 dispatch(setWorkspaceMembersCount(0))
                 dispatch(set_selected_workspace(null))
-                
+
                 dispatch(set_organization([]))
                 dispatch(set_selected_org(null))
 
@@ -99,8 +99,8 @@ const Auth_Navbar = () => {
                                     <p className={`mb-3 text-xs font-semibold ${theme === "dark" ? "text-slate-400" : "text-gray-400"}`}>  ACCOUNT </p>
 
                                     <div className="flex items-center gap-3">
-                                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 font-semibold text-white">
-                                            {user?.name && `${user.name.trim().split(/\s+/)[0][0]} ${user.name.trim().split(/\s+/).at(-1)[0]}`.toUpperCase()}
+                                        <div className={`flex h-9 w-9 items-center justify-center rounded-full font-semibold ${theme === "dark" ? "bg-emerald-600 text-white" : "bg-green-500 text-black"}`}>
+                                            {user?.name && `${user?.name?.trim().split(/\s+/)[0][0]} ${user.name.trim().split(/\s+/).at(-1)[0]}`.toUpperCase()}
                                         </div>
 
                                         <div className="min-w-0">
@@ -148,7 +148,7 @@ const Auth_Navbar = () => {
                                         : "border border-blue-400 bg-blue-200 text-blue-700" : theme === "dark" ? "border border-transparent text-slate-200 hover:border-[#545458] hover:bg-[#2A2A2D]"
                                         : "border border-transparent text-slate-700 hover:border-gray-300 hover:bg-gray-200"}`}
                                 >
-                                    <div className={`relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full p-2 text-sm font-semibold ${theme === "dark" ? "bg-emerald-500/20 text-emerald-300" : "bg-green-50 text-green-700"}`}>
+                                    <div className={`relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full p-2 text-sm font-semibold ${theme === "dark" ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-600 text-black"}`}>
                                         {user?.name?.trim().split(/\s+/).filter(Boolean).map((part, index, parts) => index === 0 || index === parts.length - 1 ? part[0] : null).filter(Boolean).join('').toUpperCase() || "?"}
                                         {user?.avatar && (
                                             <img

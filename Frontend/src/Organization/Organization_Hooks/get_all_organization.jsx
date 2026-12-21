@@ -28,7 +28,7 @@ const get_all_organization = () => {
                 console.log(error)
                 dispatch(set_organization([]))
             } finally {
-                setTimeout(() => {dispatch(set_organization_loading(false))}, 500)
+                setTimeout(() => { dispatch(set_organization_loading(false)) }, 500)
             }
         }
 

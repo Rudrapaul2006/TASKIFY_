@@ -12,6 +12,11 @@ let userRef = {
     required: true
 }
 
+let optionalUserRef = {
+    type: Schema.Types.ObjectId,
+    ref: 'user'
+}
+
 let organizationSchema = new Schema({
     name: { type: String, required: true, trim: true },
     description: { type: String, trim: true },
@@ -62,6 +67,7 @@ export let organizationMembership = model('organizationMembership', organization
 let organizationInvitationSchema = new Schema({
     invitedEmail: { type: String, trim: true, required: true, lowercase: true },
     invitedBy: userRef,
+    acceptedBy: optionalUserRef,
 
     workspace: {
         type: Schema.Types.ObjectId,
@@ -87,17 +93,43 @@ let organizationInvitationSchema = new Schema({
 }, { timestamps: true })
 
 organizationInvitationSchema.index(
-    { organization: 1, invitedEmail: 1 },
+    { workspace: 1, organization: 1, invitedEmail: 1 },
     {
         unique: true,
-        partialFilterExpression: { status: 'pending' }
+        partialFilterExpression: { status: { $in: ['pending', 'pending_workspace_approval'] } }
     }
 )
 
 export let organizationInvitation = model('organizationInvitation', organizationInvitationSchema)
 
 
-// Send req in organization :
-// let joiningReqInOrganizationSchema = new Schema({
+// organization activity model :
+let organizationActivitySchema = new Schema({
+    organization: {
+        type: Schema.Types.ObjectId,
+        ref: 'organization',
+        required: true
+    },
+    workspace: {
+        type: Schema.Types.ObjectId,
+        ref: 'workspace',
+        required: true
+    },
 
-// })
+    actor: optionalUserRef,
+    targetUser: optionalUserRef,
+    type: {type: String},
+
+    meta: {
+        type: Object,
+        default: {}
+    },
+
+    visibility: {
+        type: [String],
+        enum: ['organization_admin', 'organization_member', 'workspace_owner'],
+        default: ['organization_member']
+    }
+}, { timestamps: true })
+
+export let organizationActivity = model('organizationActivity', organizationActivitySchema)

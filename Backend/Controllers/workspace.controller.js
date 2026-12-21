@@ -4,7 +4,7 @@ import { workspaceActivity, workspaceInvitation, workspaceJoinRequest, workspace
 import { uploadImageOnCloudinary } from "../Utils/Cloudinary.js";
 import crypto from 'crypto'
 import { redisClient } from "../Utils/RedisClint.js";
-import { organizationMembership } from "../Models/organization.model.js";
+import { organizationInvitation, organizationMembership, organizationModel } from "../Models/organization.model.js";
 
 
 
@@ -50,7 +50,7 @@ export let get_workspace_activity = async (req, res) => {
             workspace: workspace_id,
             createdAt: { $gte: user_membership_in_workspace.createdAt },
             visibility: user_membership_in_workspace.role === 'workspace_owner' ? { $in: ['workspace_member', 'workspace_owner'] } : 'workspace_member'
-        }).sort({createdAt: -1}).populate('actor targetUser', 'name email avatar')
+        }).sort({ createdAt: -1 }).populate('actor targetUser', 'name email avatar')
 
         return res.status(200).json({
             success: true,
@@ -58,6 +58,12 @@ export let get_workspace_activity = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: 'Something error in get workspace activity',
@@ -133,18 +139,18 @@ export let create_workspace = async (req, res) => {
         })
 
         let createdWorkspace = await membershipOfWorkspace.populate(["user", "workspace"])
-        
+
         // Redis cache:
         let user_Workspaces_Key = `user:${user?._id}:workspaces` // for multiple workspace list [user / member's / owner]
-        let user_single_Workspace_Key = `user:${user?._id}:workspace:${workspace?._id}` // for single workspace details [user / member's / owner]
+        let user_single_workspace_key = `user:${user?._id}:workspace:${workspace?._id}` // for single workspace details [user / member's / owner]
 
         // the next GET /getall call re-fetches a fresh, complete list from DB
         await redisClient.del(user_Workspaces_Key)
-        await redisClient.del(user_single_Workspace_Key)
+        await redisClient.del(user_single_workspace_key)
 
 
         // create activity :
-        await workspace_activity({ workspace: workspace?._id, actor: workspace?.workspaceOwner , type: `create ${workspace?.name} workspace` , visibility: 'workspace_owner' })
+        await workspace_activity({ workspace: workspace?._id, actor: workspace?.workspaceOwner, type: `create ${workspace?.name} workspace`, visibility: 'workspace_owner' })
 
         return res.status(200).json({
             message: "Workspace created successfully",
@@ -212,6 +218,12 @@ export let get_all_workspace = async (req, res) => {
         return res.status(200).json({ workspaces, success: true })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         res.status(500).json({
             message: "server error in get all workspace api",
@@ -244,19 +256,20 @@ export let get_workspace_by_id = async (req, res) => {
         }
 
         // cheak if the workspace details are cached in Redis
-        let user_single_Workspace_Key = `user:${user?._id}:workspace:${workspace_id}`
-        let getCachedWorkspaceData = await redisClient.get(user_single_Workspace_Key)
+        let user_single_workspace_key = `user:${user?._id}:workspace:${workspace_id}`
+        let getCachedWorkspaceData = await redisClient.get(user_single_workspace_key)
 
         if (getCachedWorkspaceData) {
             let workspace = JSON.parse(getCachedWorkspaceData)
 
             if (!workspace || workspace.length === 0) return res.status(400).json({ message: "Can not find any workspace with this id", success: false })
 
-            return res.status(200).json({ workspace, success: true, cached: true })
+            let organizations = await organizationModel.countDocuments({ workspace: workspace_id })
+
+            return res.status(200).json({ workspace, organizations, success: true, cached: true })
         }
 
         // If not cached, fetch from DB and cache it
-
         let workspace = await workspaceMemberShip.find({ user: user?._id, workspace: workspace_id }).populate("workspace")
             .populate({
                 path: "workspace",
@@ -272,14 +285,24 @@ export let get_workspace_by_id = async (req, res) => {
             })
         }
 
-        await redisClient.setex(user_single_Workspace_Key, 300, JSON.stringify(workspace)) // Cache for 5 minutes (300 seconds)
+        let organizations = await organizationModel.countDocuments({ workspace: workspace_id })
+
+
+        await redisClient.setex(user_single_workspace_key, 300, JSON.stringify(workspace)) // Cache for 5 minutes (300 seconds)
 
         return res.status(200).json({
             workspace,
+            organizations,
             success: true
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in get workspace by id api", success: false
@@ -492,6 +515,12 @@ export let change_members_role = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in change user role in workspace api",
@@ -696,13 +725,44 @@ export let invite_user_in_workspace = async (req, res) => {
         // expire old pending invitations, then check for an active one
         await expirePendingInvitations({ workspace: workspace_id, invitedEmail: email })
 
-        let pending_invitation = await workspaceInvitation.exists({
+        // expire stale org invitations for this workspace & email
+        await organizationInvitation.updateMany(
+            {
+                workspace: workspace_id,
+                invitedEmail: email?.trim()?.toLowerCase(),
+                status: { $in: ["pending_workspace_approval", "pending"] },
+                expiresAt: { $lte: new Date() }
+            },
+            { status: "expired" }
+        )
+
+        // has pending org invitation ?
+        let has_pending_org_invitation = await organizationInvitation.findOne({
+            workspace: workspace_id,
+            invitedEmail: email?.trim()?.toLowerCase(),
+            status: { $in: ["pending_workspace_approval", "pending"] },
+            expiresAt: { $gt: new Date() }
+        })
+        if (has_pending_org_invitation?.status === 'pending_workspace_approval') {
+            return res.status(409).json({
+                success: false,
+                message: 'This user accepted an organization invitation and is waiting for your approval. Approve it instead'
+            })
+        }
+        if (has_pending_org_invitation?.status === 'pending') {
+            return res.status(409).json({
+                success: false,
+                message: 'This person has a pending organization invitation. Once they accept it, they can become a workspace member'
+            })
+        }
+
+        let has_pending_workspace_invitation = await workspaceInvitation.exists({
             workspace: workspace_id,
             invitedEmail: email,
             status: "pending",
             expiresAt: { $gt: new Date() }
         })
-        if (pending_invitation) {
+        if (has_pending_workspace_invitation) {
             return res.status(409).json({
                 message: "Workspace invitation is already pending for this user",
                 success: false
@@ -795,31 +855,71 @@ export let get_all_sended_invitations = async (req, res) => {
 
         let owner_workspace_membership = await workspaceMemberShip.findOne({
             user: owner?._id,
-            workspace: workspace_id,
-            role: 'workspace_owner'
+            workspace: workspace_id
         })
 
-        if (!owner_workspace_membership) {
-            return res.status(403).json({ message: "You are not the workspace owner", success: false })
+        if (owner_workspace_membership.role !== 'workspace_owner') {
+            return res.status(403).json({ message: "You are not authorized to get the invitations", success: false })
+        }
+
+        let tab = req.query.type || 'pending'
+        if (!['pending', 'cancelled', 'declined', 'expired'].includes(tab)) {
+            return res.status(400).json({ message: 'Invalid tab', success: false })
         }
 
         // Expire outdated pending invitations before listing
         await expirePendingInvitations({ workspace: workspace_id })
 
-        // A workspace owner can have multiple invitation records, returning history
-        let sended_invitation = await workspaceInvitation.find({
+        // Making pipeline for getting all type [] of workspace invitations
+        let latest_invitation = await workspaceInvitation.aggregate([
+            {
+                $match: {
+                    workspace: new mongoose.Types.ObjectId(workspace_id)
+                }
+            },
+            {
+                $sort: { createdAt: -1 }
+            },
+            {
+                $group: { _id: '$invitedEmail', id: { $first: '$_id' }, status: { $first: '$status' } }
+            }
+        ])
+
+        let counts = {
+            pending: latest_invitation?.filter(i => ['pending'].includes(i?.status)).length,
+            canceled: latest_invitation?.filter(i => i?.status === 'cancelled').length,
+            declined: latest_invitation?.filter(i => i?.status === 'declined').length,
+            expired: latest_invitation?.filter(i => i?.status === 'expired').length
+        }
+
+        // selected tab ke statuses
+        let status_filter = {
+            pending: ['pending'],
+            cancelled: ['cancelled'],
+            declined: ['declined'],
+            expired: ['expired']
+        }[tab]
+
+        let ids = latest_invitation?.filter(i => status_filter?.includes(i?.status)).map(i => i?.id)
+
+        let invitations = await workspaceInvitation.find({
             workspace: workspace_id,
-            invitedBy: owner?._id,
-            status: 'pending'
-        }).sort({ createdAt: -1 }).populate("workspace").populate("invitedBy", "name email avatar online")
-            .populate("invitedUser", "name email avatar online").lean()
+            _id: { $in: ids }
+        }).sort({ createdAt: -1 }).populate("invitedBy", "name email online").populate('invitedUser', 'name email online')
 
         return res.status(200).json({
             success: true,
-            invitation: sended_invitation || []
+            invitation: invitations || [],
+            counts
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in get all user invitation api",
@@ -833,7 +933,7 @@ export let get_all_sended_invitations = async (req, res) => {
 // Full route => ../api/workspace/get_type_invitations/:workspaceid
 // query => {type: ''} ['cancelled' , 'expired', 'declined']
 // Returning => invitation
-export let invitation_activity_and_history = async (req, res) => {
+export let users_invitation_history = async (req, res) => {
     try {
         let owner = req.user
         if (!owner || !owner?._id || !mongoose.Types.ObjectId.isValid(owner?._id)) {
@@ -841,13 +941,13 @@ export let invitation_activity_and_history = async (req, res) => {
         }
 
         let { type, search, sort } = req.query
-        search = search.toString().trim() || ''
+        search = search?.toString().trim() || ''
         sort = sort?.toString().trim() || ''
 
         // sort = dmc = decending most cancelled
         // sort = dme = decending most expired
 
-        let allowedTypes = ['cancelled', 'expired', 'declined']
+        let allowedTypes = ['pending', 'cancelled', 'expired', 'declined']
         if (type && !allowedTypes.includes(type)) {
             return res.status(400).json({
                 message: `Please provide a valid type. Allowed: ${allowedTypes.join(', ')}`,
@@ -862,22 +962,19 @@ export let invitation_activity_and_history = async (req, res) => {
 
         let owner_workspace_membership = await workspaceMemberShip.findOne({
             user: owner?._id,
-            workspace: workspace_id,
-            role: 'workspace_owner'
+            workspace: workspace_id
         })
 
-        if (!owner_workspace_membership) {
+        if (owner_workspace_membership.role !== 'workspace_owner') {
             return res.status(403).json({ message: "You are not the workspace owner", success: false })
         }
 
         // Expire outdated pending invitations before listing
         await expirePendingInvitations({ workspace: workspace_id })
 
-        let workspace_member_ids = await workspaceMemberShip.distinct('user', { workspace: workspace_id })
-
         let countOf = (status) => ({ $sum: { $cond: [{ $eq: ["$status", status] }, 1, 0] } })
 
-        let pipeline = [
+        let get_invitation_history = await workspaceInvitation.aggregate([
             {
                 $match: {
                     workspace: new mongoose.Types.ObjectId(workspace_id),
@@ -886,36 +983,22 @@ export let invitation_activity_and_history = async (req, res) => {
             },
             { $sort: { updatedAt: -1 } },
             {
-                // ek email = ek row
                 $group: {
                     _id: "$invitedEmail",
                     invitedUser: { $first: "$invitedUser" },
-                    cancelledCount: countOf('cancelled'),
-                    declinedCount: countOf('declined'),
-                    expiredCount: countOf('expired'),
-                    pendingCount: countOf('pending'),
+                    sentCount: { $sum: 1 },
+                    ...Object.fromEntries(allowedTypes.map((status) => [`${status}Count`, countOf(status)])),
                     invitations: {
                         $push: { _id: "$_id", status: "$status", createdAt: "$createdAt", updatedAt: "$updatedAt" }
                     }
                 }
             },
-            // Do not show invitation history for users who are already workspace members
-            { $match: { invitedUser: { $nin: workspace_member_ids } } },
-            // Hide emails whose latest invitation is pending or accepted
-            { $match: { "invitations.0.status": { $nin: ['pending', 'accepted'] } } }
-        ]
-
-        if (type) {
-            // is type ki kam se kam 1 invitation ho
-            let filter = { [`${type}Count`]: { $gt: 0 } }
-
-            // aur baaki types me se ek bhi na ho (warna wo user hat jayega)
-            allowedTypes.filter((t) => t !== type).forEach((t) => { filter[`${t}Count`] = 0 })
-
-            pipeline.push({ $match: filter })
-        }
-
-        pipeline.push(
+            ...(type ? [{
+                $match: {
+                    [`${type}Count`]: { $gt: 0 },
+                    ...Object.fromEntries(allowedTypes.filter((t) => t !== type).map((t) => [`${t}Count`, 0]))
+                }
+            }] : []),
             {
                 $addFields: {
                     pendingInvitation: { $gt: ["$pendingCount", 0] },
@@ -930,16 +1013,16 @@ export let invitation_activity_and_history = async (req, res) => {
                     _id: 0,
                     invitedEmail: "$_id",
                     invitedUser: 1,
+                    sentCount: 1,
                     cancelledCount: 1,
                     declinedCount: 1,
                     expiredCount: 1,
+                    ...Object.fromEntries(allowedTypes.map((status) => [`${status}Count`, 1])),
                     pendingInvitation: 1,
                     latest: 1
                 }
             }
-        )
-
-        let get_invitation_history = await workspaceInvitation.aggregate(pipeline)
+        ])
 
         await workspaceInvitation.populate(get_invitation_history, { path: "invitedUser", select: "name email avatar online" })
 
@@ -1026,6 +1109,26 @@ export let resend_invitation_to_user = async (req, res) => {
 
         // expire old pending invitations, then check for an active one
         await expirePendingInvitations({ workspace: workspace_id })
+
+        // has pending org invitation ?
+        let has_pending_org_invitation = await organizationInvitation.findOne({
+            workspace: workspace_id,
+            invitedEmail: email?.trim()?.toLowerCase(),
+            status: { $in: ["pending_workspace_approval", "pending"] },
+            expiresAt: { $gt: new Date() }
+        })
+        if (has_pending_org_invitation?.status === 'pending_workspace_approval') {
+            return res.status(409).json({
+                success: false,
+                message: 'This user accepted an organization invitation and is waiting for your approval. Approve it instead'
+            })
+        }
+        if (has_pending_org_invitation?.status === 'pending') {
+            return res.status(409).json({
+                success: false,
+                message: 'This user already has a pending organization invitation for this workspace'
+            })
+        }
 
         let pending_join_request = await workspaceJoinRequest.findOne({
             user: user_id,
@@ -1201,6 +1304,12 @@ export let get_user_invitations = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in get all workspace invitation api",
@@ -1214,6 +1323,7 @@ export let get_user_invitations = async (req, res) => {
 // Full route : ../api/workspace/accept_invitation/:invitationid
 // Returning => acceptInvitation, workspaceId
 export let accept_workspace_invitation = async (req, res) => {
+    let session = await mongoose.startSession()
     try {
         let user = req.user
         if (!user || !user?.email || !mongoose.Types.ObjectId.isValid(user?._id)) {
@@ -1226,113 +1336,181 @@ export let accept_workspace_invitation = async (req, res) => {
         }
 
         let userEmail = user.email.trim().toLowerCase()
-        let invitation = await workspaceInvitation.findById(invitation_id)
+        let invitation = null
+        let workspace_id = null
+        let earlyResponse = null
 
-        if (!invitation) {
-            return res.status(404).json({ message: "Workspace invitation not found", success: false })
-        }
+        await session.withTransaction(async () => {
+            invitation = await workspaceInvitation.findById(invitation_id).session(session)
 
-        // Reject acceptance if logged-in email differs from invitation.invitedEmail
-        if (invitation.invitedEmail.trim().toLowerCase() !== userEmail) {
-            return res.status(403).json({
-                message: "Please sign in with the email address that received this invitation.",
-                success: false
-            })
-        }
-
-        // Check if expired
-        if (invitation.status === 'expired' || (invitation.expiresAt && new Date() > new Date(invitation.expiresAt))) {
-            if (invitation.status === 'pending') {
-                invitation.status = 'expired'
-                invitation.invitationToken = null
-                await invitation.save()
+            if (!invitation) {
+                earlyResponse = { status: 404, body: { message: "Workspace invitation not found", success: false } }
+                return
             }
-            return res.status(400).json({ message: "Workspace invitation has expired and can no longer be accepted", success: false })
-        }
 
-        if (invitation.status === 'cancelled') {
-            return res.status(400).json({ message: "Workspace invitation has been cancelled", success: false })
-        }
-
-        if (invitation.status === 'accepted') {
-            if (invitation.respondedBy && invitation.respondedBy.toString() === user._id.toString()) {
-                return res.status(200).json({
-                    message: "Workspace invitation already accepted",
-                    acceptInvitation: invitation,
-                    workspaceId: invitation.workspace,
-                    success: true
-                })
+            // Reject acceptance if logged-in email differs from invitation.invitedEmail
+            if (invitation.invitedEmail.trim().toLowerCase() !== userEmail) {
+                earlyResponse = {
+                    status: 403,
+                    body: {
+                        message: "Please sign in with the email address that received this invitation.",
+                        success: false
+                    }
+                }
+                return
             }
-            return res.status(400).json({ message: "Workspace invitation has already been accepted", success: false })
-        }
 
-        if (invitation.status !== 'pending') {
-            return res.status(400).json({ message: `Workspace invitation cannot be accepted because its status is '${invitation.status}'`, success: false })
-        }
+            // Check if expired
+            if (invitation.status === 'expired' || (invitation.expiresAt && new Date() > new Date(invitation.expiresAt))) {
+                if (invitation.status === 'pending') {
+                    invitation.status = 'expired'
+                    invitation.invitationToken = null
+                    await invitation.save({ session })
+                }
+                earlyResponse = { status: 400, body: { message: "Workspace invitation has expired and can no longer be accepted", success: false } }
+                return
+            }
 
-        // In this authenticated flow, email ownership is sufficient — do not require or validate raw invitation token.
-        let workspace_id = invitation.workspace
+            if (invitation.status === 'cancelled') {
+                earlyResponse = { status: 400, body: { message: "Workspace invitation has been cancelled", success: false } }
+                return
+            }
 
-        // Check if user is already a workspace member
-        let has_workspace_membership = await workspaceMemberShip.findOne({ user: user._id, workspace: workspace_id })
-        if (has_workspace_membership) {
-            return res.status(400).json({ message: "You are already a member of this workspace", success: false })
-        }
+            if (invitation.status === 'accepted') {
+                if (invitation.respondedBy && invitation.respondedBy.toString() === user._id.toString()) {
+                    earlyResponse = {
+                        status: 200,
+                        body: {
+                            message: "Workspace invitation already accepted",
+                            acceptInvitation: invitation,
+                            workspaceId: invitation.workspace,
+                            success: true
+                        }
+                    }
+                    return
+                }
+                earlyResponse = { status: 400, body: { message: "Workspace invitation has already been accepted", success: false } }
+                return
+            }
 
-        await workspaceMemberShip.create({
-            user: user._id,
-            role: 'workspace_member',
-            workspace: workspace_id
-        })
+            if (invitation.status !== 'pending') {
+                earlyResponse = { status: 400, body: { message: `Workspace invitation cannot be accepted because its status is '${invitation.status}'`, success: false } }
+                return
+            }
 
-        // Mark invitation as accepted and clear token
-        invitation.status = 'accepted'
-        invitation.invitationToken = null
-        invitation.respondedBy = user._id
-        invitation.respondedAt = new Date()
-        await invitation.save()
+            workspace_id = invitation.workspace
 
-        // Cancel duplicate pending invitations only for the same workspace and invited email
-        // Invitations for different workspaces are NOT affected
-        await workspaceInvitation.updateMany(
-            {
+            // Check if user is already a workspace member
+            let has_workspace_membership = await workspaceMemberShip.findOne({ user: user._id, workspace: workspace_id }).session(session)
+            if (has_workspace_membership) {
+                earlyResponse = { status: 400, body: { message: "You are already a member of this workspace", success: false } }
+                return
+            }
+
+            await workspaceMemberShip.findOneAndUpdate(
+                { user: user?._id, workspace: workspace_id },
+                {
+                    $setOnInsert: {
+                        user: user?._id,
+                        role: 'workspace_member',
+                        workspace: workspace_id
+                    }
+                },
+                { upsert: true, new: true, session }
+            )
+
+            // Mark invitation as accepted and clear token
+            invitation.status = 'accepted'
+            invitation.invitationToken = null
+            invitation.respondedBy = user?._id
+            invitation.respondedAt = new Date()
+            await invitation.save({ session })
+
+            // Cancel duplicate pending invitations only for the same workspace and invited email
+            // Invitations for different workspaces are NOT affected
+            await workspaceInvitation.updateMany(
+                {
+                    workspace: workspace_id,
+                    invitedEmail: userEmail,
+                    _id: { $ne: invitation._id },
+                    status: 'pending'
+                },
+                {
+                    status: 'cancelled',
+                    invitationToken: null,
+                    respondedBy: user._id,
+                    respondedAt: new Date()
+                },
+                { session }
+            )
+
+            await workspaceJoinRequest.updateMany(
+                {
+                    workspace: workspace_id,
+                    user: user._id,
+                    status: 'pending'
+                },
+                {
+                    status: 'cancelled',
+                    respondedBy: user._id,
+                    respondedAt: new Date()
+                },
+                { session }
+            )
+
+            // Auto-resolve any pending_workspace_approval org invitations for this user in THIS workspace
+            // Plain 'pending' org invitations are NOT touched.
+            let pendingApprovals = await organizationInvitation.find({
                 workspace: workspace_id,
                 invitedEmail: userEmail,
-                _id: { $ne: invitation._id },
-                status: 'pending'
-            },
-            {
-                status: 'cancelled',
-                invitationToken: null,
-                respondedBy: user._id,
-                respondedAt: new Date()
-            }
-        )
+                status: 'pending_workspace_approval',
+                expiresAt: { $gt: new Date() }
+            }).session(session)
 
-        await workspaceJoinRequest.updateMany(
-            {
-                workspace: workspace_id,
-                user: user._id,
-                status: 'pending'
-            },
-            {
-                status: 'cancelled',
-                respondedBy: user._id,
-                respondedAt: new Date()
+            for (let orgInv of pendingApprovals) {
+                let orgRole = orgInv?.role === 'organization_owner' ? 'organization_admin' : 'organization_member'
+                await organizationMembership.findOneAndUpdate(
+                    { organization: orgInv.organization, user: user._id },
+                    {
+                        $setOnInsert: {
+                            user: user._id,
+                            workspace: workspace_id,
+                            organization: orgInv.organization,
+                            role: orgRole
+                        }
+                    },
+                    { upsert: true, new: true, session }
+                )
+
+                orgInv.status = 'accepted'
+                if (!orgInv.acceptedBy) {
+                    orgInv.acceptedBy = user._id
+                }
+                await orgInv.save({ session })
             }
-        )
+        })
+
+        if (earlyResponse) {
+            return res.status(earlyResponse.status).json(earlyResponse.body)
+        }
 
         // Invalidate Redis caches for current user and other workspace members
-        await redisClient.del(`user:${user._id}:workspaces`)
-        await redisClient.del(`user:${user._id}:workspace:${workspace_id}`)
+        try {
+            if (redisClient?.isOpen) {
+                await redisClient.del(`user:${user._id}:workspaces`)
+                await redisClient.del(`user:${user._id}:workspace:${workspace_id}`)
 
-        let allMemberships = await workspaceMemberShip.find({ workspace: workspace_id }).select('user').lean()
-        for (let membership of allMemberships) {
-            let member_id = membership.user.toString()
-            if (member_id !== user._id.toString()) {
-                await redisClient.del(`user:${member_id}:workspaces`)
-                await redisClient.del(`user:${member_id}:workspace:${workspace_id}`)
+                let allMemberships = await workspaceMemberShip.find({ workspace: workspace_id }).select('user').lean()
+                for (let membership of allMemberships) {
+                    let member_id = membership.user.toString()
+                    if (member_id !== user._id.toString()) {
+                        await redisClient.del(`user:${member_id}:workspaces`)
+                        await redisClient.del(`user:${member_id}:workspace:${workspace_id}`)
+                    }
+                }
             }
+        } catch (redisErr) {
+            console.log("Redis cache invalidation error:", redisErr?.message)
         }
 
         // create workspace activity :
@@ -1347,7 +1525,7 @@ export let accept_workspace_invitation = async (req, res) => {
 
     } catch (error) {
         if (error?.code === 11000) {
-            return res.status(400).json({
+            return res.status(409).json({
                 message: "You are already a member of this workspace",
                 success: false
             })
@@ -1357,6 +1535,8 @@ export let accept_workspace_invitation = async (req, res) => {
             message: "Server error in workspace invitation accept api",
             success: false
         })
+    } finally {
+        await session.endSession()
     }
 }
 
@@ -1411,6 +1591,12 @@ export let decline_workspace_invitation = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in decline invitation of workspace api",
@@ -1650,6 +1836,12 @@ export let get_workspace_data_by_id = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({ message: "Server error in fetchin workspace data api", success: false })
     }
@@ -1834,6 +2026,12 @@ export let resend_join_request = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in resend join request api",
@@ -1968,6 +2166,12 @@ export let get_user_type_join_request = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "server error in get user type join request api",
@@ -2057,7 +2261,7 @@ export let cancel_join_request = async (req, res) => {
 // Workspace owner gets join req of user : [get request] [admin route]
 // Full route : ../api/workspace/joining_requests/:workspaceid
 // Returning => pendingRequests
-export let get_your_pending_requests = async (req, res) => {
+export let owner_get_join_requests = async (req, res) => {
     try {
         let owner = req.user
         let workspace_id = req.params.workspaceid
@@ -2074,6 +2278,11 @@ export let get_your_pending_requests = async (req, res) => {
         query = query?.toString().trim()
         sort = sort?.toString().trim()
 
+        let tab = req.query.type || 'pending'
+        if (!['pending', 'declined', 'expired'].includes(tab)){
+            return res.status(400).json({message : 'invalid tab', success: false})
+        }
+
         let owner_Membership_in_workspace = await workspaceMemberShip.findOne({
             user: owner?._id,
             workspace: workspace_id,
@@ -2087,15 +2296,59 @@ export let get_your_pending_requests = async (req, res) => {
         // Expire outdated pending join requests before listing
         await expirePendingJoinRequests({ workspace: workspace_id })
 
-        let pendingRequests = await workspaceJoinRequest.find({
-            workspace: workspace_id,
-            status: 'pending'
-        }).populate('user', 'name email avatar online').sort({ createdAt: -1 })
+        // pipeline to get the pending, declined and expired join request :
+        let [join_request_result = { joinRequests: [], counts: [] }] = await workspaceJoinRequest.aggregate([
+            {
+                $match: {
+                    workspace: new mongoose.Types.ObjectId(workspace_id)
+                }
+            },
+            {
+                $sort: { createdAt: -1, _id: -1 }
+            },
+            {
+                $group: {
+                    _id: '$user',
+                    latestJoinRequest: { $first: '$$ROOT' }
+                }
+            },
+            {
+                $replaceRoot: {
+                    newRoot: '$latestJoinRequest'
+                }
+            },
+            {
+                $lookup: {
+                    from: userModel.collection.name,
+                    localField: 'user',
+                    foreignField: '_id',
+                    as: 'userDetails'
+                }
+            },
+            { $unwind: '$userDetails' },
+            {
+                $facet: {
+                    joinRequests: [
+                        { $match: { status: tab } },
+                    ],
+                    counts: [
+                        { $group: { _id: '$status', count: { $sum: 1 } } }
+                    ]
+                }
+            }
+        ])
+
+        let join_request_counts = { pending: 0, expired: 0, declined: 0 }
+        for (let status_count of join_request_result?.counts || []) {
+            if (Object.prototype.hasOwnProperty.call(join_request_counts, status_count._id)) {
+                join_request_counts[status_count._id] = status_count.count
+            }
+        }
 
         return res.status(200).json({
-            message: 'Pending join requests retrieved successfully',
             success: true,
-            pendingRequests
+            joinRequests: join_request_result?.joinRequests || [],
+            counts: join_request_counts
         })
 
     } catch (error) {
@@ -2177,6 +2430,12 @@ export let admin_side_type_join_request = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: 'server error in get admin side type request api',
@@ -2489,6 +2748,12 @@ export let get_all_workspace_members = async (req, res) => {
         })
 
     } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                message: "Workspace invitation is already pending for this user",
+                success: false
+            })
+        }
         console.log(error);
         return res.status(500).json({
             message: "Server error in fetching workspace members",

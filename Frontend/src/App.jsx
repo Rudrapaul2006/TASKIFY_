@@ -4,7 +4,6 @@ import { Toaster } from "react-hot-toast";
 import getCurrentUser from "./User_Hooks/getCurrentUser";
 
 import Home from "./Pages/Home";
-import AuthenticatedHome from "./Pages/Authenticated_Home";
 import SignIn from "./Authentication/SignIn";
 import SignUp from "./Authentication/SignUp";
 import useConnectWithSocket from "./SocketConnection/connectWithSocket";
@@ -12,6 +11,8 @@ import UserProfile from "./Pages/User_Profile";
 import Members_Profile from "./Workspace/Workspace_Pages/Members_Profile";
 import FindWorkspaceAndSendReq from "./Workspace/Workspace_Pages/Find_Workspace";
 import Workspace_Details from "./Workspace/Workspace_Pages/Workspace_Details";
+import Authenticated_Home from "./Pages/Authenticated_Home";
+import Organization_Invitations from "./Organization/Organization_Pages/Organization_Invitations";
 
 const App = () => {
   // Get logged in user  
@@ -47,23 +48,25 @@ const App = () => {
         <Route path="/signup" element={<SignUp />} />
 
         {/* Protected routes */}
-        <Route path="/authenticatedhome" element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
-        <Route path="/home" element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
+        <Route path="/authenticatedhome" element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path="/home" element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
         <Route path={`/user_profile`} element={user ? <UserProfile /> : <Navigate to="/" replace />} />
 
         {/* Workspace routes */}
-        <Route path={`/workspace/home/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
-        <Route path={`/workspace/activity/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
-        <Route path={`/workspace/members/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
+        <Route path={`/workspace/home/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/workspace/activity/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/workspace/members/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/workspace/org-approvals/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
         <Route path={`/workspace/member_profile/:workspaceid/:userid`} element={user ? <Members_Profile /> : <Navigate to="/" replace />} />
         <Route path={`/workspace/join/:userid`} element={user ? <FindWorkspaceAndSendReq /> : <Navigate to="/" replace />} />
         <Route path={`/workspace/details/:id`} element={user ? <Workspace_Details /> : <Navigate to="/" replace />} />   {/* id - workspace_id */}
 
         {/* Organization routes */}
-        <Route path={`/organization/home/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
-        <Route path={`/organization/members/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
-        <Route path={`/organization/activity/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
-        <Route path={`/organization/boards/:id`} element={user ? <AuthenticatedHome /> : <Navigate to="/" replace />} />
+        <Route path={`/organization/home/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/organization/members/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/organization/invitations/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/organization/activity/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
+        <Route path={`/organization/boards/:id`} element={user ? <Authenticated_Home /> : <Navigate to="/" replace />} />
 
         {/* Catch-all fallback */}
         <Route path="*" element={<Navigate to={user ? "/authenticatedhome" : "/"} replace />} />

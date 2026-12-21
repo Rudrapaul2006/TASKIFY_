@@ -1,41 +1,45 @@
-import { set_workspace_join_request, set_workspace_join_request_loading } from '@/Redux_Store/workspaceSlice'
+import { set_workspace_join_request, set_workspace_join_request_count, set_workspace_join_request_loading } from '@/Redux_Store/workspaceSlice'
 import axios from 'axios'
-import React, { useEffect } from 'react'
+import React, { useCallback, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
-const get_all_join_request = (workspace_id, isActivity) => {
-    let dispatch = useDispatch()
-    let { pending_join_request_search, pending_join_request_sort } = useSelector(state => state.workspace)
+const get_all_join_request = (enable = true, type, search = '', sort = '') => {
 
-    useEffect(() => {
-        if (!workspace_id) {
+    let dispatch = useDispatch()
+    let { selected_workspace } = useSelector(state => state.workspace)
+
+    let get_all_join_req = useCallback(async (show_loading = false) => {
+
+        if (!enable || !selected_workspace) {
             dispatch(set_workspace_join_request([]))
             return
         }
 
-        // when activity tab is open no need to fetch pending join requests
-        if (isActivity) return
+        try {
+            if (!show_loading) dispatch(set_workspace_join_request_loading(true))
+            let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/get_pending_join_request/${selected_workspace}?type=${type}&search=${search}&sort=${sort}`, { withCredentials: true })
 
-        let get_join_req = async () => {
-            try {
-                dispatch(set_workspace_join_request_loading(true))
-                let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/get_pending_join_request/${workspace_id}?query=${pending_join_request_search}&sort=${pending_join_request_sort}`, { withCredentials: true })
-
-                if (res.data.success) {
-                    dispatch(set_workspace_join_request(res.data.pendingRequests))
-                } else {
-                    dispatch(set_workspace_join_request([]))
-                }
-            } catch (error) {
-                console.log(error)
-            } finally {
-                dispatch(set_workspace_join_request_loading(false))
+            if (res.data.success) {
+                console.log(res.data)
+                
+                dispatch(set_workspace_join_request(res.data.joinRequests))
+                dispatch(set_workspace_join_request_count(res.data.counts))
+            } else {
+                dispatch(set_workspace_join_request([]))
             }
+        } catch (error) {
+            console.log(error)
+        } finally {
+            dispatch(set_workspace_join_request_loading(false))
         }
 
-        get_join_req()
+    }, [enable, type, selected_workspace, dispatch, search, sort])
 
-    }, [workspace_id, dispatch, pending_join_request_search, pending_join_request_sort, isActivity])
+    useEffect(() => {
+        get_all_join_req()
+    }, [get_all_join_req])
+
+    return get_all_join_req
 }
 
 export default get_all_join_request

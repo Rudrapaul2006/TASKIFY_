@@ -1,4 +1,4 @@
-import { setWorkspaceMembers, setWorkspaceMembersCount, update_workspace_data } from "@/Redux_Store/workspaceSlice"
+import { set_organization_count, setWorkspaceMembers, setWorkspaceMembersCount, update_workspace_data } from "@/Redux_Store/workspaceSlice"
 import axios from "axios"
 import { useEffect, useState } from "react"
 import { useDispatch, useSelector } from "react-redux"
@@ -15,13 +15,14 @@ import { Activity_Action_Message } from "@/Workspace/Workspace_Activity_Componen
 import { Activity_Time } from "@/Workspace/Workspace_Activity_Component/Activity_Time"
 import { Activity_Date } from "@/Workspace/Workspace_Activity_Component/Activity_Date"
 import { FcRight } from "react-icons/fc"
+import Workspace_Home_Loading from "../Workspace_Components/Workspace_Home_Loading"
 
 
 const Workspace_Home = () => {
   let params = useParams()
   let workspace_id = params.id
 
-  let { workspace, workspace_activity , workspace_activity_loading , workspaceMembers, workspaceMembersCount, selected_workspace } = useSelector(state => state.workspace)
+  let { workspace, organization_count, workspace_activity , workspace_activity_loading , workspaceMembers, workspaceMembersCount, selected_workspace } = useSelector(state => state.workspace)
   let { theme } = useSelector(state => state.theme)
   let dark = theme === "dark"
 
@@ -55,6 +56,7 @@ const Workspace_Home = () => {
         let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/get/${active_workspace_id}`, { withCredentials: true })
         if (res.data.success) {
           set_c_workspace_data(res.data.workspace)
+          dispatch(set_organization_count(res.data.organizations))
         }
       } catch (error) {
         console.log(error)
@@ -109,7 +111,7 @@ const Workspace_Home = () => {
 
           dispatch(update_workspace_data(updatedWs))
 
-          await refetch_activity(true)
+          await refetch_activity(false)
         }
         toast.success(res.data.message)
 
@@ -162,7 +164,7 @@ const Workspace_Home = () => {
 
         dispatch(update_workspace_data({ _id: wsId, ...updatedWs, privacy: new_privacy }))
 
-        await refetch_activity(true) // after visibility update , it refetch the activities
+        await refetch_activity(false) // after visibility update , it refetch the activities
 
         toast.success(res.data.message || `Workspace visibility updated to ${new_privacy}`)
       }
@@ -198,154 +200,12 @@ const Workspace_Home = () => {
   let inputCls = `text-xs w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500 ${dark ? "border-[#3A3A3D] bg-[#2A2A2D] text-slate-100" : "border-[#E5E7EB] bg-white text-slate-900"}`
   let labelCls = `text-sm font-semibold ${dark ? "text-slate-400" : "text-slate-600"}`
   let bg = `animate-pulse ${dark ? "bg-[#2A2A2D]" : "bg-[#E5E7EB]"}`
-  let Skeleton = ({ className = "" }) => <div className={`${bg} ${className}`} />
-
+  
+  
   return (
     <>
       {c_loading ? (
-        <>
-          {/* 1. Header Skeleton */}
-          <div className={`flex flex-col gap-3 pb-4 border-b ${dark ? "border-[#3A3A3D]" : "border-[#E5E7EB]"}`}>
-            <div className="flex items-center justify-between sm:justify-between md:justify-start lg:justify-start md:gap-10 lg:gap-10">
-              <div className="flex min-w-0 items-center gap-4 sm:gap-5">
-                <Skeleton className="h-14 w-14 shrink-0 rounded-lg" />
-                <div className="flex min-w-0 flex-col gap-1.5">
-                  <Skeleton className="h-6 w-25 sm:w-48 md:w-56 lg:w-64 rounded-md" />
-                  <div className="flex items-center gap-2">
-                    <Skeleton className="h-4 w-4 rounded" />
-                    <Skeleton className="h-3.5 w-14 sm:w-16 rounded" />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="pt-0.5">
-              <Skeleton className="h-4 w-48 sm:w-64 md:w-80 lg:w-96 max-w-full rounded" />
-            </div>
-          </div>
-
-          <div className="flex w-full flex-col gap-6 lg:gap-7 lg:flex-row">
-
-            <div className="flex min-w-0 w-full flex-1 flex-col">
-              {/* Cards Skeleton */}
-              <div className="mt-6 sm:mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 lg:gap-5">
-                {[1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className={`flex min-w-0 items-center rounded-xl border p-5 shadow-sm sm:p-5 lg:p-5 ${dark ? "border-[#3A3A3D] bg-[#1F1F21]" : "border-[#E5E7EB] bg-white"}`}
-                  >
-                    <div className="flex flex-col gap-2 w-full">
-                      <Skeleton className="h-4 w-28 rounded" />
-                      <Skeleton className="h-8 w-12 rounded" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Settings Card Skeleton */}
-              <div className={`w-full mt-8 sm:mt-10 rounded-lg border px-3 py-3 sm:px-4 ${dark ? "border-[#3A3A3D] bg-[#1d1d1f]" : "border-[#E5E7EB] bg-white"}`}>
-                <Skeleton className="h-6 w-full lg:w-48 rounded" />
-                <div className={`mt-3 divide-y ${dark ? "divide-[#343437]" : "divide-slate-200"}`}>
-                  {isOwner && (
-                    <div className="flex flex-col items-start gap-2 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-                      <Skeleton className="h-4 w-20 lg:w-36 rounded" />
-                      <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
-                        <Skeleton className="h-4 w-28 rounded" />
-                        <Skeleton className="h-8 w-8 rounded-md" />
-                      </div>
-                    </div>
-                  )}
-                  {isMember && (
-                    <div className="flex flex-col items-start gap-2 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-                      <Skeleton className="h-4 w-32 rounded" />
-                      <Skeleton className="h-4 w-28 rounded" />
-                    </div>
-                  )}
-                  {isMember && (
-                    <div className="flex flex-col items-start gap-2 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-                      <Skeleton className="h-4 w-20 rounded" />
-                      <Skeleton className="h-4 w-28 rounded" />
-                    </div>
-                  )}
-                  <div className="flex flex-col items-start gap-2 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-                    <Skeleton className="h-4 w-20 rounded" />
-                    <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
-                      <Skeleton className="h-4 w-16 rounded" />
-                      {isOwner && <Skeleton className="h-7 w-12 rounded-full" />}
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-start gap-2 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-                    <Skeleton className="h-4 w-24 rounded" />
-                    <Skeleton className="h-4 w-28 rounded" />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <aside className={`mt-2.5 w-full min-h-64 rounded-lg border p-4 lg:mt-8 lg:w-80 lg:shrink-0 xl:w-[32.5rem] ${dark ? "border-[#3A3A3D] bg-[#1d1d1f]" : "border-[#E5E7EB] bg-white"}`}>
-              <div className={`flex items-center justify-between border-b pb-2 ${dark ? "border-white/10" : "border-slate-200"}`}>
-                <Skeleton className="h-5 w-20 rounded" />
-                <Skeleton className="h-8 w-24 rounded-md" />
-              </div>
-
-              <div className="mt-2 space-y-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${dark ? "border-white/10 bg-[#1F1F21]" : "border-gray-200 bg-white"}`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                      <div className="flex min-w-0 flex-col gap-1.5">
-                        {/* <Skeleton className="h-3.5 w-32 max-w-full rounded" /> */}
-                        <Skeleton className="h-3 w-15 lg:w-75 max-w-full rounded" />
-                      </div>
-                    </div>
-                    <Skeleton className="h-3 w-12 shrink-0 rounded" />
-                  </div>
-                ))}
-              </div>
-            </aside>
-
-          </div>
-
-          {/* Action & Danger Zone Skeleton */}
-          {isOwner && (
-            <div className="mt-8 sm:mt-10 flex flex-col gap-4 lg:flex-row lg:items-stretch">
-              <div className={`flex w-full shrink-0 flex-col items-stretch justify-center gap-2 rounded-lg border p-3 sm:flex-row lg:w-auto lg:px-4 lg:py-3 ${dark ? "border-[#3A3A3D] bg-[#1d1d1f]" : "border-[#E5E7EB] bg-white"}`}>
-                <Skeleton className="h-full w-full sm:w-44 rounded-md" />
-                <Skeleton className="h-full w-full sm:w-44 rounded-md" />
-                <Skeleton className="h-full w-full sm:w-44 rounded-md" />
-              </div>
-
-              <div className={`min-w-0 flex-1 rounded-lg border p-4 ${dark ? "border-[#3A3A3D] bg-[#1d1d1f]" : "border-[#E5E7EB] bg-white"}`}>
-                <Skeleton className="h-5 w-28 rounded" />
-                <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <Skeleton className="h-4 w-40 max-w-full rounded" />
-                    <Skeleton className="h-3.5 w-64 max-w-full rounded" />
-                  </div>
-                  <Skeleton className="h-9 w-36 shrink-0 rounded-md" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {isMember && (
-            <div className="mt-8 sm:mt-10 flex flex-col gap-4 lg:flex-row lg:items-stretch">
-              <div className={`flex w-full shrink-0 flex-col items-stretch justify-center gap-2 rounded-lg border p-3 sm:flex-row lg:w-auto lg:px-4 lg:py-3 ${dark ? "border-[#3A3A3D] bg-[#1d1d1f]" : "border-[#E5E7EB] bg-white"}`}>
-                <Skeleton className="h-9 w-full sm:w-40 rounded-md" />
-              </div>
-
-              <div className={`min-w-0 flex-1 rounded-lg border p-4 ${dark ? "border-[#3A3A3D] bg-[#1d1d1f]" : "border-[#E5E7EB] bg-white"}`}>
-                <Skeleton className="h-5 w-36 rounded" />
-                <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <Skeleton className="h-4 w-64 max-w-full rounded" />
-                  <Skeleton className="h-9 w-36 shrink-0 rounded-md" />
-                </div>
-              </div>
-            </div>
-          )}
-        </>
+        <Workspace_Home_Loading active_workspace_id={active_workspace_id} isOwner={isOwner} isMember={isMember} />
       ) : (
         <>
           {/* Workspace details */}
@@ -478,7 +338,7 @@ const Workspace_Home = () => {
               <div className="mt-6 sm:mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 lg:gap-5">
                 {[
                   { content: "All Members", value: workspaceMembersCount },
-                  { content: "Total Organizations", value: '_' },
+                  { content: "Total Organizations", value: organization_count },
                   { content: "Total Tasks", value: '_' },
                   { content: "Completed Tasks", value: '_' }
                 ].map(({ content, value }) => (
@@ -592,8 +452,8 @@ const Workspace_Home = () => {
               </div>
 
               {(c_loading || workspace_activity_loading) === false && (
-                <div className="mt-2 h-auto space-y-2 overflow-hidden">
-                  {workspace_activity.length > 0 ? workspace_activity?.slice(0, 4)?.map((i, index) => {
+                <div className="mt-3 min-w-0 max-h-64 space-y-2 overflow-x-hidden overflow-y-auto pr-2">
+                  {workspace_activity.length > 0 ? workspace_activity?.slice(0, 5)?.map((i, index) => {
                     let actorName = i?.actor?.name || i?.actor?.email || i?.targetUser?.name || i?.targetUser?.email || (i?.type?.toLowerCase().includes("org settings") ? "System Admin" : "Owner")
                     let actionText = Activity_Action_Message(i)
                     let timeAgo = Activity_Time(i?.createdAt)
@@ -603,10 +463,10 @@ const Workspace_Home = () => {
                     return (
                       <div
                         key={i?._id || index}
-                        className={`flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors
+                        className={`flex w-full min-w-0 flex-col lg:flex-row items-start lg:items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors
                         ${dark ? "border-white/10 bg-[#1F1F21] text-white" : "border-gray-200 bg-white text-gray-900 shadow-xs"}`}
                       >
-                        <div className="flex flex-col lg:flex-row items-start min-w-0 lg:items-center gap-3">
+                        <div className="flex w-full min-w-0 flex-col lg:w-auto lg:flex-row items-start lg:items-center gap-3">
                           <div className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-600 text-xs font-semibold uppercase text-white shadow-xs ring-1 ring-emerald-500/30">
                             <span>{firstLetter}</span>
                             {avatarUrl && (
@@ -621,7 +481,7 @@ const Workspace_Home = () => {
                             )}
                           </div>
 
-                          <div className="min-w-0 text-sm leading-tight">
+                          <div className="w-full min-w-0 flex-1 break-words text-sm leading-tight [overflow-wrap:anywhere]">
                             <span className={`font-semibold ${dark ? "text-white" : "text-slate-900"}`}>
                               {actorName}{" "}
                             </span>

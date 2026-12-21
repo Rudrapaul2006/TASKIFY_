@@ -3,11 +3,9 @@ import axios from 'axios'
 import React, { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
-const get_all_members = (workspace_id, active_tab) => {
+const get_all_members = (workspace_id, active_tab, search = '', sort = '') => {
     let dispatch = useDispatch()
     let validTabs = ['members', 'invitation', 'joinRequest'] // active tabs [member page]
-
-    let {workspace_member_search, workspace_member_sorting} = useSelector(state => state.workspace)
 
     useEffect(() => {
         if (!workspace_id || !validTabs.includes(active_tab)) return
@@ -17,7 +15,7 @@ const get_all_members = (workspace_id, active_tab) => {
             try {
                 dispatch(setWorkspaceMembersLoading(true))
 
-                let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/get_all_members/${workspace_id}?query=${workspace_member_search}&sort=${workspace_member_sorting}`, { withCredentials: true })
+                let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/get_all_members/${workspace_id}?query=${search}&sort=${sort}`, { withCredentials: true })
 
                 if (!ignore && res.data.success) {
                     dispatch(setWorkspaceMembers(res.data.allMembers))
@@ -32,7 +30,7 @@ const get_all_members = (workspace_id, active_tab) => {
 
         get_members()
         
-    }, [dispatch, workspace_id, active_tab, workspace_member_search, workspace_member_sorting])
+    }, [dispatch, workspace_id, active_tab, search, sort])
 }
 
 export default get_all_members

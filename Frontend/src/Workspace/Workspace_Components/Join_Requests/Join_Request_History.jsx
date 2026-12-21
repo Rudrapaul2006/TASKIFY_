@@ -1,8 +1,7 @@
-import { set_type_join_request_search, set_type_join_request_sort } from '@/Redux_Store/workspaceSlice'
 import get_all_join_request from '@/Workspace/Workspace_Hooks/get_all_join_request'
 import get_all_type_join_request from '@/Workspace/Workspace_Hooks/get_all_type_join_request'
 import { ArrowDownUp, ChevronDown, Filter, Search, X } from 'lucide-react'
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -11,14 +10,17 @@ const Join_Request_History = ({ onClear }) => {
     let params = useParams()
     let workspace_id = params.id
 
+    let [type_join_request_search, set_type_join_request_search] = useState('')
+    let [type_join_request_sort, set_type_join_request_sort] = useState('')
+
     // owner hook [for getting all type of join request history]
-    get_all_type_join_request(workspace_id)
+    get_all_type_join_request(workspace_id, type_join_request_search, type_join_request_sort)
 
     let navigate = useNavigate()
     let dispatch = useDispatch()
 
     let { theme } = useSelector(state => state.theme)
-    let { workspace, workspace_type_join_request, workspace_type_join_request_loding, type_join_request_search, type_join_request_sort } = useSelector(state => state.workspace)
+    let { workspace, workspace_type_join_request, workspace_type_join_request_loding } = useSelector(state => state.workspace)
 
     let currentWorkspace = workspace.find(ws => ws?.workspace?._id === workspace_id)
     let isOwner = currentWorkspace?.role === 'workspace_owner'
@@ -32,9 +34,9 @@ const Join_Request_History = ({ onClear }) => {
 
     // Flash search and sort on url :
     useEffect(() => {
-        dispatch(set_type_join_request_search(''))
-        dispatch(set_type_join_request_sort(''))
-    }, [dispatch, navigate, workspace_id])
+        set_type_join_request_search('')
+        set_type_join_request_sort('')
+    }, [navigate, workspace_id])
 
     useEffect(() => {
         navigate(`/workspace/members/${workspace_id}?active_tab=joinRequest&joinRequestActivity${type_join_request_search ? '&query=' + type_join_request_search : ''}${type_join_request_sort ? '&sort=' + type_join_request_sort : ''}`)
@@ -80,8 +82,8 @@ const Join_Request_History = ({ onClear }) => {
                                 type="text"
                                 value={type_join_request_search}
                                 onChange={(e) => {
-                                    dispatch(set_type_join_request_search(e.target.value))
-                                    dispatch(set_type_join_request_sort(''))
+                                    set_type_join_request_search(e.target.value)
+                                    set_type_join_request_sort('')
                                 }}
                                 placeholder="Search name or email"
                                 className={`h-10 w-full rounded-xl border pr-3 pl-10 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 
@@ -95,8 +97,8 @@ const Join_Request_History = ({ onClear }) => {
                             <select
                                 value={type_join_request_sort}
                                 onChange={(e) => {
-                                    dispatch(set_type_join_request_search(''))
-                                    dispatch(set_type_join_request_sort(e.target.value))
+                                    set_type_join_request_search('')
+                                    set_type_join_request_sort(e.target.value)
                                 }}
                                 className={`h-10 w-full cursor-pointer appearance-none rounded-xl border py-2 pr-9 pl-9 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 lg:w-40 ${theme === "dark" ? "border-white/10 bg-[#2A2A2D] text-white" : "border-slate-300 bg-white text-slate-900"}`}
                             >

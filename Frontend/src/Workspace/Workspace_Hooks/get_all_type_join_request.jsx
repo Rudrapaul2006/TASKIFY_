@@ -4,9 +4,8 @@ import React, { useEffect } from 'react'
 import toast from 'react-hot-toast'
 import { useDispatch, useSelector } from 'react-redux'
 
-const get_all_type_join_request = (workspace_id) => {
+const get_all_type_join_request = (workspace_id, search = '', sort = '') => {
     let dispatch = useDispatch()
-    let { type_join_request_search, type_join_request_sort } = useSelector(state => state.workspace)
 
     useEffect(() => {
         if(!workspace_id) return
@@ -16,7 +15,7 @@ const get_all_type_join_request = (workspace_id) => {
             try {
                 dispatch(set_workspace_type_join_request_loding(true))
 
-                let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/type_joining_requests/${workspace_id}?search=${type_join_request_search}&sort=${type_join_request_sort}`, {withCredentials: true})
+                let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/type_joining_requests/${workspace_id}?search=${search}&sort=${sort}`, {withCredentials: true})
 
                 if (res.data.success){
                     dispatch(set_workspace_type_join_request(res.data.userJoinReq))
@@ -31,7 +30,7 @@ const get_all_type_join_request = (workspace_id) => {
 
         get_type_joinreq()
 
-    }, [dispatch, workspace_id, type_join_request_search, type_join_request_sort])
+    }, [dispatch, workspace_id, search, sort])
 
 }
 

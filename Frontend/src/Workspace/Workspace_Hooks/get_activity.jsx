@@ -1,42 +1,40 @@
 import { set_workspace_activity, set_workspace_activity_loading } from '@/Redux_Store/workspaceSlice'
 import axios from 'axios'
-import React, { useCallback, useEffect } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import { useCallback, useEffect } from 'react'
+import { useDispatch } from 'react-redux'
 
-const get_activity = (workspaceId) => {
+const get_activity = (workspace_id) => {
     let dispatch = useDispatch()
-    let { selected_workspace } = useSelector(state => state.workspace)
 
-    let activeWsId = workspaceId || selected_workspace
-
-    let get_workspace_activity = useCallback(async (silent = false) => {
-
-        if (!activeWsId) {
+    let fetch_workspace_activity = useCallback(async (show_loading = true) => {
+        if (!workspace_id) {
             dispatch(set_workspace_activity([]))
             return
         }
 
         try {
-            if (!silent) dispatch(set_workspace_activity_loading(true))
+            if (show_loading) dispatch(set_workspace_activity_loading(true))
 
-            let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/activity/${activeWsId}`, { withCredentials: true })
+            let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/activity/${workspace_id}`, { withCredentials: true })
 
             if (res.data.success) {
-                dispatch(set_workspace_activity(res.data.activities))
+                dispatch(set_workspace_activity(res.data.activity || res.data.activities || []))
+            } else {
+                dispatch(set_workspace_activity([]))
             }
         } catch (error) {
             console.log(error)
+            dispatch(set_workspace_activity([]))
         } finally {
-            if (!silent) setTimeout(() => { dispatch(set_workspace_activity_loading(false)) }, 300)
+            if (show_loading) dispatch(set_workspace_activity_loading(false))
         }
-    }, [dispatch, activeWsId])
-
+    }, [dispatch, workspace_id])
 
     useEffect(() => {
-        get_workspace_activity()
-    }, [get_workspace_activity])
+        fetch_workspace_activity()
+    }, [fetch_workspace_activity])
 
-    return get_workspace_activity
+    return fetch_workspace_activity
 }
 
 export default get_activity

@@ -6,6 +6,7 @@ import getAllWorkspace from '@/Workspace/Workspace_Hooks/get_all_workspace'
 import Sidebar from '@/Components/Sidebar'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceMembers from '../Workspace/Workspace_Pages/Workspace_Members'
+import OrganizationApproval from '../Workspace/Workspace_Pages/Organization_approval'
 import WorkspaceHome from '../Workspace/Workspace_Pages/Workspace_Home'
 import WorkspaceActivity from '../Workspace/Workspace_Pages/Workspace_Activity'
 import { Briefcase, UserPlus, Building2, KanbanSquare, ArrowRight, ArrowDown } from "lucide-react"
@@ -14,6 +15,7 @@ import Organization_Members from '@/Organization/Organization_Pages/Organization
 import Organization_Activity from '@/Organization/Organization_Pages/Organization_Activity'
 import Organization_Boards from '@/Organization/Organization_Pages/Organization_Boards'
 import Initial_Login_Home from './Initial_login_home'
+import Organization_Invitations from '@/Organization/Organization_Pages/Organization_Invitations'
 
 
 const Authenticated_Home = () => {
@@ -39,6 +41,7 @@ const Authenticated_Home = () => {
   let isActivityPage = location.pathname.startsWith('/workspace/activity')
 
   let isOrgHome = location.pathname.startsWith('/organization/home')
+  let isOrgInvitationPage = location.pathname.startsWith('/organization/invitations')
   let isOrgMemberspage = location.pathname.startsWith('/organization/members')
   let isOrgActivityPage = location.pathname.startsWith('/organization/activity')
   let isOrgBoards = location.pathname.startsWith('/organization/boards')
@@ -104,18 +107,21 @@ const Authenticated_Home = () => {
           ) : !hasWorkspaces ? (<Initial_Login_Home />)
             :
             isMembersPage ? (<WorkspaceMembers />)
+            : location.pathname.startsWith('/workspace/org-approvals/') ? (<OrganizationApproval />)
               :
               isActivityPage ? (<WorkspaceActivity activeWorkspaceId={activeWorkspaceId} />)
                 :
                 isOrgHome ? (<Organization_Home />)
                   :
-                  isOrgMemberspage ? (<Organization_Members />)
+                  isOrgInvitationPage ? (<Organization_Invitations />)
                     :
-                    isOrgActivityPage ? (<Organization_Activity />)
+                    isOrgMemberspage ? (<Organization_Members />)
                       :
-                      isOrgBoards ? (<Organization_Boards />)
+                      isOrgActivityPage ? (<Organization_Activity />)
                         :
-                        (<WorkspaceHome />)}
+                        isOrgBoards ? (<Organization_Boards />)
+                          :
+                          (<WorkspaceHome />)}
         </main>
 
       </div>
