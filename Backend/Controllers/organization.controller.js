@@ -374,7 +374,16 @@ export let get_organization_by_id = async (req, res) => {
 
         let user_membership_in_workspace = await workspaceMemberShip.findOne({ user: user?._id, workspace: workspace_id })
         if (!user_membership_in_workspace) {
-            return res.status(400).json({ message: 'You are not a member of this workspace', success: false })
+            return res.status(403).json({ message: 'You are not a member of this workspace', success: false })
+        }
+
+        let user_membership_in_org = await organizationMembership.findOne({
+            user: user?._id,
+            workspace: workspace_id,
+            organization: organization_id
+        })
+        if (!user_membership_in_org && user_membership_in_workspace?.role !== 'workspace_owner') {
+            return res.status(403).json({ message: 'You are not a member of this organization', success: false })
         }
 
         let organization = await organizationModel.findOne({ _id: organization_id, workspace: workspace_id })
@@ -393,12 +402,6 @@ export let get_organization_by_id = async (req, res) => {
         }
 
         let org_members = await organizationMembership.countDocuments({ workspace: workspace_id, organization: organization_id })
-
-        let user_membership_in_org = await organizationMembership.findOne({
-            user: user?._id,
-            workspace: workspace_id,
-            organization: organization_id
-        }).lean()
 
         return res.status(200).json({
             organization: organization,
@@ -1797,7 +1800,7 @@ export let resend_invitation = async (req, res) => {
             actor: user?._id,
             type: 'organization invitation resent',
             meta: {
-                message: `${user?.name} resent organization invitation from ${invitation?.organization?.name} organization for ${invitedEmail}`,
+                message: ` resent organization invitation from "${invitation?.organization?.name}" organization for "${invitedUser?.name}" with email "${invitedUser?.email}"`,
                 orgName: invitation?.organization?.name,
                 organizationId: invitation?.organization?._id || organization_id
             },
@@ -1812,7 +1815,7 @@ export let resend_invitation = async (req, res) => {
             targetUser: invitedUser?._id || invitation?.invitedBy?._id,
 
             meta: {
-                message: ` resent organization invitation to ${invitedUser?.name || invitedEmail}`,
+                message: ` resent organization invitation to ${invitedUser?.name} with email ${invitedUser?.email}`,
                 organizationName: invitation?.organization?.name,
                 organizationId: invitation?.organization?._id || organization_id,
                 organizationLogo: invitation?.organization?.logo,
@@ -2004,6 +2007,11 @@ export let remove_user_from_organization = async (req, res) => {
 // Route: ../api/organization/total_members/:workspaceid/:organizationid
 export let total_org_members = async (req, res) => {
     try {
+        let user = req.user
+        if (!user || !mongoose.Types.ObjectId.isValid(user?._id)) {
+            return res.status(401).json({ message: 'Please provide an authenticated user', success: false })
+        }
+
         let workspace_id = req.params.workspaceid
         if (!workspace_id || !mongoose.Types.ObjectId.isValid(workspace_id)) {
             return res.status(400).json({ message: 'Please provide a valid workspace id', success: false })
@@ -2014,14 +2022,36 @@ export let total_org_members = async (req, res) => {
             return res.status(400).json({ message: 'Please provide a valid organization id', success: false })
         }
 
+        let user_membership_in_workspace = await workspaceMemberShip.findOne({ user: user?._id, workspace: workspace_id })
+        if (!user_membership_in_workspace) {
+            return res.status(403).json({ message: 'You are not a member of this workspace', success: false })
+        }
+
+        let user_membership_in_org = await organizationMembership.findOne({
+            user: user?._id,
+            workspace: workspace_id,
+            organization: organization_id
+        })
+        if (!user_membership_in_org && user_membership_in_workspace?.role !== 'workspace_owner') {
+            return res.status(403).json({ message: 'You are not a member of this organization', success: false })
+        }
+
+        let {query, sort} = req.query
+
         let totalMembers = await organizationMembership.find({
             workspace: workspace_id,
             organization: organization_id
         }).populate('user', 'name email online')
 
+        let members_count = await organizationMembership.countDocuments({
+            workspace: workspace_id,
+            organization: organization_id
+        })
+
         return res.status(200).json({
             totalMembersCount: totalMembers.length,
             members: totalMembers,
+            count: members_count,
             success: true
         })
 

@@ -1,4 +1,4 @@
-import { set_organization_member_count, update_org_details } from '@/Redux_Store/organizationSlice'
+import { set_organization_activity, set_organization_member_count, update_org_details } from '@/Redux_Store/organizationSlice'
 import axios from 'axios'
 import { Pencil } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
@@ -35,6 +35,7 @@ const Organization_Home = () => {
 
   // fetch current org details :
   let [loading, setLoading] = useState(false)
+  let [noAccess, setNoAccess] = useState(false)
   let [current_org, set_current_org] = useState({})
   let [membership, set_membership] = useState(null)
 
@@ -57,6 +58,7 @@ const Organization_Home = () => {
     let get_current_org = async () => {
       try {
         setLoading(true)
+        setNoAccess(false)
         set_current_org({})
 
         let res = await axios.get(`${import.meta.env.VITE_organization_endpoint}/get_organization_by_id/${selected_workspace}/${active_org_id}`, { withCredentials: true })
@@ -68,6 +70,12 @@ const Organization_Home = () => {
           dispatch(set_organization_member_count(res.data.members))
         }
       } catch (error) {
+        if (is_active && (error?.response?.status === 403 || error?.response?.status === 404)) {
+          setNoAccess(true)
+          dispatch(update_org_details({}))
+          dispatch(set_organization_member_count(0))
+          dispatch(set_organization_activity([]))
+        }
         if (is_active) console.log(error)
       } finally {
         if (is_active) setTimeout(() => { setLoading(false) }, 300)
@@ -156,16 +164,18 @@ const Organization_Home = () => {
                 <span className='min-w-0 truncate text-[20px] font-bold'>{current_org?.name || redux_org?.name || "Organization"}</span>
               </div>
 
-              <button
-                onClick={() => {
-                  setName(current_org?.name || redux_org?.name)
-                  setDescription(current_org?.description || redux_org?.description || 'Description ..')
-                  set_edit_div(true)
-                }}
-                className={`z-10 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 
+              {!noAccess && (
+                <button
+                  onClick={() => {
+                    setName(current_org?.name || redux_org?.name)
+                    setDescription(current_org?.description || redux_org?.description || 'Description ..')
+                    set_edit_div(true)
+                  }}
+                  className={`z-10 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 
                     ${dark ? "border-[#3A3A3D] bg-[#232326] text-slate-300 hover:bg-[#2A2A2D] hover:text-green-400" : "border-[#E5E7EB] bg-white text-slate-600 hover:bg-green-50 hover:text-green-600"}`}>
-                <Pencil size={18} />
-              </button>
+                  <Pencil size={18} />
+                </button>
+              )}
 
             </div>
 
@@ -254,7 +264,7 @@ const Organization_Home = () => {
               <div className="flex min-w-0 w-full flex-1 flex-col">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 lg:gap-5">
                   {[
-                    { content: "All Members", value: organization_member_count },
+                    { content: "All Members", value: noAccess ? '_' : organization_member_count },
                     { content: "Total Boards", value: '_' },
                     { content: "Total Tasks", value: '_' },
                     { content: "Completed Tasks", value: '_' }
@@ -328,15 +338,17 @@ const Organization_Home = () => {
           <div className={`px-4 py-2 w-full rounded-md border ${dark ? "border-white/10 bg-[#1F1F21]" : "border-gray-200 bg-white"}`}>
             <div className='flex justify-between'>
               <span className='text-md font-bold'>Recent Activity</span>
-              <button onClick={() => navigate(`/organization/activity/${org_id}`)} className={` cursor-pointer flex items-center gap-3 px-2 py-0.5 rounded-md border ${dark ? "border-white/10 hover:bg-[#272729] duration-100" : "border-gray-200 hover:bg-gray-100 duration-100"}`}>
-                view all
-                <span><FcRight aria-hidden="true" className="shrink-0" /></span>
-              </button>
+              {!noAccess && (
+                <button onClick={() => navigate(`/organization/activity/${org_id}`)} className={` cursor-pointer flex items-center gap-3 px-2 py-0.5 rounded-md border ${dark ? "border-white/10 hover:bg-[#272729] duration-100" : "border-gray-200 hover:bg-gray-100 duration-100"}`}>
+                  view all
+                  <span><FcRight aria-hidden="true" className="shrink-0" /></span>
+                </button>
+              )}
             </div>
 
             <hr className={`mt-2 ${dark ? "border-white/10" : "border-gray-200"}`} />
 
-            {organization_activity?.length > 0 ? (
+            {!noAccess && organization_activity?.length > 0 ? (
               <div className="mt-4 max-h-64 space-y-2.5 overflow-y-auto pr-2 ">
                 {organization_activity?.slice(0, 5).map((activity, index) => (
                   <div key={activity?._id || activity?.id || index} className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 rounded-lg border ${theme === 'dark' ? 'border-white/10' : 'border-gray-200'}`}>
@@ -381,7 +393,8 @@ const Organization_Home = () => {
         </div>
 
         {/* buttons and org deletation div */}
-        <div className='mt-6 lg:mt-6 flex flex-col lg:flex-row gap-6'>
+        {!noAccess && (
+          <div className='mt-6 lg:mt-6 flex flex-col lg:flex-row gap-6'>
 
           <div className={`w-full flex flex-col sm:flex-row justify-between gap-3 items-stretch lg:w-[75%] border rounded-lg p-3 sm:px-4 lg:py-2 ${dark ? "border-white/10" : "border-gray-200"}`}>
 
@@ -428,6 +441,7 @@ const Organization_Home = () => {
             </div>
           </section>
         </div>
+        )}
       </>
 
       }

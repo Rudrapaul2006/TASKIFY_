@@ -3,7 +3,7 @@ import axios from 'axios'
 import React, { useCallback, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
-const get_all_workspace_invitation_history = (enable = true, history_search) => {
+const get_all_workspace_invitation_history = (enable = true, history_search, history_sort) => {
     let dispatch = useDispatch()
     let { selected_workspace } = useSelector(state => state.workspace)
 
@@ -17,7 +17,7 @@ const get_all_workspace_invitation_history = (enable = true, history_search) => 
         try {
             if (!show_loading) dispatch(set_workspace_invitations_history_loading(true))
 
-            let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/workspace_invitation_activity/${selected_workspace}?queary=${history_search}`, { withCredentials: true })
+            let res = await axios.get(`${import.meta.env.VITE_workspace_endpoint}/workspace_invitation_activity/${selected_workspace}?queary=${history_search}&sort=${history_sort}`, { withCredentials: true })
 
             if (res.data.success) {
                 dispatch(set_workspace_invitations_history(res.data.invitation))                
@@ -28,7 +28,7 @@ const get_all_workspace_invitation_history = (enable = true, history_search) => 
             if (!show_loading) setTimeout(() => { dispatch(set_workspace_invitations_history_loading(false)) }, 300)
         }
     
-    }, [dispatch, enable, selected_workspace, history_search])
+    }, [dispatch, enable, selected_workspace, history_search, history_sort])
 
 
     useEffect(() => {

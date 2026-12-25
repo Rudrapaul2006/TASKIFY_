@@ -1,16 +1,45 @@
 import axios from 'axios'
 import { Calendar, XCircle, UserX, Clock, AlertTriangle, Send, History } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useDispatch, useSelector } from 'react-redux'
 import get_all_org_invitations from '../Organization_Hooks/get_all_org_invitations'
 import get_all_org_invitation_history from '../Organization_Hooks/get_all_org_invitation_history'
 
+const UserAvatar = ({ src, alt, fallbackLetter, className, fallbackClassName }) => {
+  let [imgError, setImgError] = useState(false)
+
+  useEffect(() => {
+    setImgError(false)
+  }, [src])
+
+  if (src && !imgError) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        onError={() => setImgError(true)}
+        className={className}
+      />
+    )
+  }
+
+  return (
+    <div aria-hidden="true" className={fallbackClassName}>
+      {fallbackLetter}
+    </div>
+  )
+}
+
 const Organization_Invitations = () => {
 
   let { theme } = useSelector(state => state.theme)
   let { selected_workspace } = useSelector(state => state.workspace)
-  let { selected_org, organization_invitations, organization_invitations_tab_count, organization_invitation_loading, organization_invitations_history, organization_invitations_history_loading } = useSelector(state => state.organization)
+  let { organization, selected_org, organization_invitations, organization_invitations_tab_count, organization_invitation_loading, organization_invitations_history, organization_invitations_history_loading } = useSelector(state => state.organization)
+  let { id: org_id } = useParams()
+  let active_org_id = org_id || selected_org
+  let hasOrgAccess = Boolean(active_org_id && Array.isArray(organization) && organization.some((o) => (o?.organization?._id || o?._id) === active_org_id))
 
 
   // Organization Invitation Type :
@@ -146,7 +175,8 @@ const Organization_Invitations = () => {
   return (
     <>
       {/* user search */}
-      <div className={`w-full min-w-0 rounded-lg border px-3 py-3 sm:px-5 sm:py-5 ${theme === 'dark' ? 'border-white/10 bg-zinc-900/40' : 'border-gray-200 bg-white shadow-sm'}`}>
+      {hasOrgAccess && (
+        <div className={`w-full min-w-0 rounded-lg border px-3 py-3 sm:px-5 sm:py-5 ${theme === 'dark' ? 'border-white/10 bg-zinc-900/40' : 'border-gray-200 bg-white shadow-sm'}`}>
         <h2 className={`text-base font-qbold sm:text-lg ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
           Invite user to organization
         </h2>
@@ -238,6 +268,7 @@ const Organization_Invitations = () => {
             )}
         </div>
       </div>
+      )}
 
       {/* Buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-4 lg:gap-3 lg:mt-8">
@@ -311,20 +342,13 @@ const Organization_Invitations = () => {
                 >
                   <div className="grid grid-cols-1 items-center gap-3 px-3 py-3 sm:px-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_8rem] lg:gap-4 lg:px-5">
                     <div className="flex min-w-0 items-center gap-3">
-                      {item?.invitedUser?.avatar ? (
-                        <img
-                          src={item.invitedUser.avatar}
-                          alt={item?.invitedUser?.name || item?.email || 'User'}
-                          className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-slate-100 dark:ring-slate-700"
-                        />
-                      ) : (
-                        <div
-                          aria-hidden="true"
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-sm font-semibold uppercase text-white ring-2 ${theme === "dark" ? "ring-slate-700" : "ring-slate-100"}`}
-                        >
-                          {(item?.invitedUser?.name || item?.email || "N").trim().charAt(0)}
-                        </div>
-                      )}
+                      <UserAvatar
+                        src={item?.invitedUser?.avatar}
+                        alt={item?.invitedUser?.name || item?.email || 'User'}
+                        fallbackLetter={(item?.invitedUser?.name || item?.email || "N").trim().charAt(0)}
+                        className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-slate-100 dark:ring-slate-700"
+                        fallbackClassName={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-sm font-semibold uppercase text-white ring-2 ${theme === "dark" ? "ring-slate-700" : "ring-slate-100"}`}
+                      />
 
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">
@@ -414,20 +438,13 @@ const Organization_Invitations = () => {
                   >
                     {/* Invited user */}
                     <div className="flex min-w-0 items-center gap-3">
-                      {org_invi?.invitedUser?.avatar ? (
-                        <img
-                          src={org_invi?.invitedUser?.avatar}
-                          alt={org_invi?.invitedUser?.name || org_invi?.invitedEmail || 'User'}
-                          className="h-9 w-9 shrink-0 rounded-full object-cover"
-                        />
-                      ) : (
-                        <div
-                          aria-hidden="true"
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-semibold uppercase text-white"
-                        >
-                          {(org_invi?.invitedUser?.name || org_invi?.invitedEmail || '_').trim().charAt(0)}
-                        </div>
-                      )}
+                      <UserAvatar
+                        src={org_invi?.invitedUser?.avatar}
+                        alt={org_invi?.invitedUser?.name || org_invi?.invitedEmail || 'User'}
+                        fallbackLetter={(org_invi?.invitedUser?.name || org_invi?.invitedEmail || '_').trim().charAt(0)}
+                        className="h-9 w-9 shrink-0 rounded-full object-cover"
+                        fallbackClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-semibold uppercase text-white"
+                      />
 
                       <div className="min-w-0">
                         <span className={`mb-0.5 block text-xs opacity-60 lg:hidden ${theme === 'dark' ? 'text-white/70' : 'text-gray-500'}`}>Invited user:</span>

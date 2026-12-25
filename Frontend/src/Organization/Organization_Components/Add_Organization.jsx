@@ -232,15 +232,7 @@ const Add_Organization = ({ isWorkspaceDropdownOpen }) => {
 
                                         setOrgDropDown(false)
 
-                                        if (location.pathname.startsWith('/organization/activity')) {
-                                            navigate(`/organization/activity/${orgId}`)
-                                        } else if (location.pathname.startsWith('/organization/members')) {
-                                            navigate(`/organization/members/${orgId}`)
-                                        } else if (location.pathname.startsWith('/organization/boards')) {
-                                            navigate(`/organization/boards/${orgId}`)
-                                        } else {
-                                            navigate(`/organization/home/${orgId}`)
-                                        }
+                                        navigate(`/organization/home/${orgId}`)
                                     }}
 
                                     className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5 transition-all duration-200 ${dark ? "hover:bg-[#2a2a2d]" : "hover:bg-slate-100"} ${current_org_id === org?._id

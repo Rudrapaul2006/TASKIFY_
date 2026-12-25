@@ -11,6 +11,7 @@ import {
     search_user_for_invitation,
     get_sended_invitations,
     users_org_invitation_history,
+    total_org_members,
     
 } from '../Controllers/organization.controller.js'
 
@@ -27,11 +28,14 @@ OrganizationRouter.patch('/update_organization/:workspaceid/:organizationid', pr
 //search user for invitation :
 OrganizationRouter.get('/organization/search_for_invitation/:workspaceid/:organizationid', protection, search_user_for_invitation)
 
+// organization all members
+OrganizationRouter.get('/org_members/:workspaceid/:organizationid', protection, total_org_members)
+
 
 // organization activities
 OrganizationRouter.get('/get_organization_activities/:workspaceid/:organizationid', protection, get_organization_activity)
 
-// Organization invitations  get_sended_invitations
+// Organization invitations
 OrganizationRouter.post('/send_invitation_to_user/:workspaceid/:organizationid', protection, send_invitation_to_user)
 OrganizationRouter.get('/get_sended_invitations/:workspaceid/:organizationid', protection, get_sended_invitations ) // [workspace owner / org admin route]
 OrganizationRouter.get('/org_invitation_history/:workspaceid/:organizationid', protection, users_org_invitation_history) // [workspace owner / org admin route]

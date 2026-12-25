@@ -81,6 +81,10 @@ export const Activity_Action_Message = (item) => {
             return <>{meta?.message || "sent organization invitation"}</>
         }
 
+        case 'organization invitation resent' : {
+            return <>{meta?.message || "resent organization invitation"}</>
+        }
+
         case 'organization invitation canceled' : {
             return <>{meta?.message || "canceled organization invitation"}</>
         }

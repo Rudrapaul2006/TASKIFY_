@@ -35,7 +35,7 @@ const Workspace_Invitation = () => {
   // Get Workspace Invitations [hook]
   let refetch_invitation = get_invitation(!showHistory, invitation_type, invitation_search, invitation_sort)
   get_all_members(workspace_id, 'invitation')
-  get_all_workspace_invitation_history(showHistory, history_search)
+  get_all_workspace_invitation_history(showHistory, history_search, history_sort)
 
 
   // cancel invitation :

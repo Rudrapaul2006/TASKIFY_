@@ -16,6 +16,8 @@ let organizationSlice = createSlice({
         organization_loading: false,
 
         // organization total members :
+        organization_members: [],
+        organization_members_loading: false,
         organization_member_count: 0,
 
         selected_org: typeof window !== "undefined" ? window.localStorage.getItem("selected_org_id") : null,
@@ -48,6 +50,12 @@ let organizationSlice = createSlice({
         },
 
         // org members count :
+        set_organization_members: (state, action) => {
+            state.organization_members = action.payload
+        },
+        set_organization_members_loading: (state, action) => {
+            state.organization_members_loading = action.payload
+        },
         set_organization_member_count: (state, action) => {
             state.organization_member_count = action.payload
         },
@@ -116,7 +124,7 @@ let organizationSlice = createSlice({
 
 export let {
     set_organization, set_organization_loading,
-    add_organization, set_organization_member_count, set_selected_org, set_org_for_workspace, update_org_details,
+    add_organization, set_organization_members, set_organization_members_loading, set_organization_member_count, set_selected_org, set_org_for_workspace, update_org_details,
     set_organization_activity, set_organization_activity_loading,
     set_organization_invitations, set_organization_invitation_loading, add_organization_invitation, set_organization_invitation_tab_count,
     set_organization_invitations_history, set_organization_invitations_history_loading

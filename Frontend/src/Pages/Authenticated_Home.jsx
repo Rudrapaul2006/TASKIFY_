@@ -27,6 +27,7 @@ const Authenticated_Home = () => {
 
   let { theme } = useSelector((state) => state.theme)
   let { workspace, workspaceLoading, hasFetchedWorkspaces } = useSelector((state) => state.workspace)
+  let { organization, selected_org } = useSelector((state) => state.organization)
 
   let dispatch = useDispatch()
   let navigate = useNavigate()
@@ -45,6 +46,8 @@ const Authenticated_Home = () => {
   let isOrgMemberspage = location.pathname.startsWith('/organization/members')
   let isOrgActivityPage = location.pathname.startsWith('/organization/activity')
   let isOrgBoards = location.pathname.startsWith('/organization/boards')
+  let isAnyOrgPage = isOrgHome || isOrgInvitationPage || isOrgMemberspage || isOrgActivityPage || isOrgBoards
+  let hasOrgAccess = !selected_org || (Array.isArray(organization) && organization.some((org) => (org?.organization?._id || org?._id) === selected_org))
 
   let hasWorkspaces = Boolean(workspace && workspace.length > 0)
 

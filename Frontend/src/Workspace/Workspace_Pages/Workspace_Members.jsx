@@ -171,11 +171,8 @@ const Workspace_Members = () => {
     set_workspace_member_sorting('')
   }, [workspace_id, dispatch])
 
-  // navigate search and sorting on url
-  useEffect(() => {
-    navigate(`/workspace/members/${workspace_id}?active_tab=${effectiveTab}${workspace_member_search ? '&query=' + workspace_member_search : ''}${workspace_member_sorting ? '&sort=' + workspace_member_sorting : ''}`, { replace: true })
-  }, [workspace_id, effectiveTab, workspace_member_search, workspace_member_sorting, navigate, dispatch])
 
+  
   return (
     <>
       <div className={`sticky top-0 z-[50] ${theme === "dark" ? "bg-[#1a1a1b]" : "bg-gray-50"} -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8`}>

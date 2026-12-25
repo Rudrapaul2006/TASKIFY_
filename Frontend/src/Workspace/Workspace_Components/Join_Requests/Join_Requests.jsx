@@ -107,7 +107,7 @@ const Join_Requests = () => {
                   <span>{i?.type}</span>
                   <span className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${join_request_type === i?.value
                     ? theme === 'dark' ? 'bg-emerald-900/78 text-emerald-200' : 'bg-emerald-200 text-black/80' : theme === 'dark' ? 'bg-white/10 text-white/70' : 'bg-gray-100 text-gray-600'}`}>
-                    {i?.value === 'pending' ? i?.count : 0}
+                    {i?.count ?? 0}
                   </span>
                 </span>
               </button>
@@ -289,25 +289,29 @@ const Join_Requests = () => {
                     <span>History</span>
                   </button>
 
-                  <button
-                    onClick={() => accept_join_req(i?._id?.toString())}
-                    type="button"
-                    className={`w-full sm:w-auto cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${theme === "dark"
-                      ? "border-slate-600 text-slate-200 hover:bg-[#2A2A2D]" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
-                  >
-                    <Check color="green" size={18} />
-                    <span>Accept</span>
-                  </button>
+                  {i?.status === 'pending' && (
+                    <>
+                      <button
+                        onClick={() => accept_join_req(i?._id?.toString())}
+                        type="button"
+                        className={`w-full sm:w-auto cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${theme === "dark"
+                          ? "border-slate-600 text-slate-200 hover:bg-[#2A2A2D]" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+                      >
+                        <Check color="green" size={18} />
+                        <span>Accept</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => decline_join_req(i?._id)}
-                    className={`w-full sm:w-auto cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${theme === "dark"
-                      ? "border-slate-600 text-slate-200 hover:bg-[#2A2A2D]" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
-                  >
-                    <X color="red" size={18} />
-                    <span>Cancel</span>
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => decline_join_req(i?._id)}
+                        className={`w-full sm:w-auto cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${theme === "dark"
+                          ? "border-slate-600 text-slate-200 hover:bg-[#2A2A2D]" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+                      >
+                        <X color="red" size={18} />
+                        <span>Cancel</span>
+                      </button>
+                    </>
+                  )}
 
                 </div>
               </div>
